@@ -18,6 +18,34 @@ static uintptr_t sf_native_windows[10];
 static uint32 sf_native_window_count;
 static SRWLOCK sf_native_lock = SRWLOCK_INIT;
 
+static sint32 sf_native_pointer_readable(uintptr_t address)
+{
+    MEMORY_BASIC_INFORMATION region;
+    if (address >= 0x00200000u)
+        return xport_memory_readable((void *)address, 1u);
+    /* Windows may map a registered native image below the guest RAM size */
+    if (!address || VirtualQuery((void *)address, &region, sizeof(region)) != sizeof(region))
+        return 0;
+    return region.State == MEM_COMMIT && !(region.Protect & (PAGE_NOACCESS | PAGE_GUARD));
+}
+
+void *sf_draft_native_pointer(uint32 address)
+{
+    uint32 index, tag = address & 0xF0000000u;
+    uintptr_t native = 0u;
+    AcquireSRWLockShared(&sf_native_lock);
+    for (index = 0u; index < sf_native_window_count; ++index)
+    {
+        if (tag == sf_native_tags[index])
+        {
+            native = sf_native_windows[index] + (address & 0x0FFFFFFFu);
+            break;
+        }
+    }
+    ReleaseSRWLockShared(&sf_native_lock);
+    return native && sf_native_pointer_readable(native) ? (void *)native : NULL;
+}
+
 void *sf_draft_guest_ptr(uint32 address)
 {
     uint32 index;
@@ -36,7 +64,7 @@ void *sf_draft_guest_ptr(uint32 address)
     }
     ReleaseSRWLockShared(&sf_native_lock);
     if (native)
-        return xport_memory_readable((void *)native, 1u) ? (void *)native : NULL;
+        return sf_native_pointer_readable(native) ? (void *)native : NULL;
     /* MMIO has no host lvalue; callers must use the width-specific bus */
     return xport_guest_ptr(address, 1u);
 }

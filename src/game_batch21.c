@@ -3,7 +3,7 @@
 extern uint32 sub_80040328();
 extern uint32 sub_800404D0();
 extern uint32 sub_80040548();
-extern uint32 sub_800454C4();
+extern sint32 sub_800454C4(uint32 index);
 extern sint32 sub_8008B718(uint32 output, sint16 count, sint16 item, uint8 flag, uint8 flag2);
 extern uint32 sub_8008B7C8();
 extern uint32 sub_8008B8B0();
@@ -424,16 +424,13 @@ sint32 sub_80048F3C(sint32 a1, sint8 a2, sint8 a3)
     int v56;
     int v57;
     int v58;
-    int v59;
-    int v60;
-    int v61;
-    int v62;
+    sint32 pose[4];
     int v63;
     int v64;
     int v65;
     int v66;
 
-    v4 = SF_DRAFT_PTR(_DWORD, r_u32((a1 + 12)));
+    v4 = SF_DRAFT_PTR(_DWORD, r_u32(((uint32)a1 + 12u)));
     v63 = (*SF_DRAFT_PTR(uint32, 0x80011F30u));
     v64 = (*SF_DRAFT_PTR(uint32, 0x80011F34u));
     v65 = (*SF_DRAFT_PTR(uint32, 0x80011F38u));
@@ -443,10 +440,10 @@ sint32 sub_80048F3C(sint32 a1, sint8 a2, sint8 a3)
     v6 = v4[17];
     v7 = v4[18];
     v8 = v4[19];
-    v59 = v4[16];
-    v60 = v6;
-    v61 = v7;
-    v62 = v8;
+    pose[0] = v4[16];
+    pose[1] = v6;
+    pose[2] = v7;
+    pose[3] = v8;
     v48 = v4[20];
     v52 = v4[21];
     v55 = v4[22];
@@ -464,34 +461,34 @@ sint32 sub_80048F3C(sint32 a1, sint8 a2, sint8 a3)
     LABEL_6:
         v10 = v9 >> 12;
         if (v9 < 0)
-            v10 = -(-v9 >> 12);
+            v10 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v9) >> 12));
         v49 = v10;
         if (v52 < 0)
-            v11 = -(-v52 >> 12);
+            v11 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v52) >> 12));
         else
             v11 = v52 >> 12;
         if (v55 < 0)
-            v12 = -(-v55 >> 12);
+            v12 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v55) >> 12));
         else
             v12 = v55 >> 12;
-        v59 += v49;
-        v60 += v11;
-        v61 += v12;
-        v13 = v60;
-        v14 = v61;
-        v15 = v62;
-        v4[16] = v59;
+        pose[0] = (sint32)((uint32)pose[0] + (uint32)v49);
+        pose[1] = (sint32)((uint32)pose[1] + (uint32)v11);
+        pose[2] = (sint32)((uint32)pose[2] + (uint32)v12);
+        v13 = pose[1];
+        v14 = pose[2];
+        v15 = pose[3];
+        v4[16] = pose[0];
         v4[17] = v13;
         v4[18] = v14;
         v4[19] = v15;
     }
-    if (v59 != *v4 || v60 != v4[1] || v61 != v4[2])
+    if (pose[0] != *v4 || pose[1] != v4[1] || pose[2] != v4[2])
     {
-        sub_800DC8AC(*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (a1 + 8)) + 12)), 0, sf_draft_guest_address(&v59));
-        v16 = v60;
-        v17 = v61;
-        v18 = v62;
-        *v4 = v59;
+        sub_800DC8AC(*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, ((uint32)a1 + 8u)) + 12)), 0, sf_draft_guest_address(&pose[0]));
+        v16 = pose[1];
+        v17 = pose[2];
+        v18 = pose[3];
+        *v4 = pose[0];
         v4[1] = v16;
         v4[2] = v17;
         v4[3] = v18;
@@ -510,10 +507,10 @@ LABEL_20:
     v23 = v4[49];
     v24 = v4[50];
     v25 = v4[51];
-    v59 = v4[48];
-    v60 = v23;
-    v61 = v24;
-    v62 = v25;
+    pose[0] = v4[48];
+    pose[1] = v23;
+    pose[2] = v24;
+    pose[3] = v25;
     v50 = v4[52];
     v53 = v4[53];
     v56 = v4[54];
@@ -531,62 +528,62 @@ LABEL_20:
     }
     v27 = v26 >> 12;
     if (v26 < 0)
-        v27 = -(-v26 >> 12);
+        v27 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v26) >> 12));
     v51 = v27;
     if (v53 < 0)
-        v28 = -(-v53 >> 12);
+        v28 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v53) >> 12));
     else
         v28 = v53 >> 12;
     v54 = v28;
     if (v56 < 0)
-        v29 = -(-v56 >> 12);
+        v29 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v56) >> 12));
     else
         v29 = v56 >> 12;
-    v30 = v59 + v51;
-    v59 += v51;
-    if (v59 < 2049)
+    v30 = (sint32)((uint32)pose[0] + (uint32)v51);
+    pose[0] = (sint32)((uint32)pose[0] + (uint32)v51);
+    if (pose[0] < 2049)
     {
-        v31 = v30 + 4096;
+        v31 = (sint32)((uint32)v30 + 4096u);
         if (v30 >= -2048)
             goto LABEL_37;
     }
     else
     {
-        v31 = v30 - 4096;
+        v31 = (sint32)((uint32)v30 - 4096u);
     }
-    v59 = v31;
+    pose[0] = v31;
 LABEL_37:
-    v32 = v60 + v54;
-    v60 += v54;
-    if (v60 < 2049)
+    v32 = (sint32)((uint32)pose[1] + (uint32)v54);
+    pose[1] = (sint32)((uint32)pose[1] + (uint32)v54);
+    if (pose[1] < 2049)
     {
-        v33 = v32 + 4096;
+        v33 = (sint32)((uint32)v32 + 4096u);
         if (v32 >= -2048)
             goto LABEL_41;
     }
     else
     {
-        v33 = v32 - 4096;
+        v33 = (sint32)((uint32)v32 - 4096u);
     }
-    v60 = v33;
+    pose[1] = v33;
 LABEL_41:
-    v34 = v61 + v29;
-    v61 += v29;
-    if (v61 >= 2049)
+    v34 = (sint32)((uint32)pose[2] + (uint32)v29);
+    pose[2] = (sint32)((uint32)pose[2] + (uint32)v29);
+    if (pose[2] >= 2049)
     {
-        v35 = v34 - 4096;
+        v35 = (sint32)((uint32)v34 - 4096u);
     LABEL_44:
-        v61 = v35;
+        pose[2] = v35;
         goto LABEL_45;
     }
-    v35 = v34 + 4096;
+    v35 = (sint32)((uint32)v34 + 4096u);
     if (v34 < -2048)
         goto LABEL_44;
 LABEL_45:
-    v36 = v60;
-    v37 = v61;
-    v38 = v62;
-    v4[48] = v59;
+    v36 = pose[1];
+    v37 = pose[2];
+    v38 = pose[3];
+    v4[48] = pose[0];
     v4[49] = v36;
     v4[50] = v37;
     v4[51] = v38;
@@ -594,17 +591,17 @@ LABEL_46:
     v39 = v4[49];
     v40 = v4[50];
     v41 = v4[51];
-    v59 = v4[48];
-    v60 = v39;
-    v61 = v40;
-    v62 = v41;
-    if (v59 != v4[32] || v60 != v4[33] || v61 != v4[34])
+    pose[0] = v4[48];
+    pose[1] = v39;
+    pose[2] = v40;
+    pose[3] = v41;
+    if (pose[0] != v4[32] || pose[1] != v4[33] || pose[2] != v4[34])
     {
-        sub_800DBFD4(*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (a1 + 8)) + 12)), 0, sf_draft_guest_address(&v59));
-        v42 = v60;
-        v43 = v61;
-        v44 = v62;
-        v4[32] = v59;
+        sub_800DBFD4(*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, ((uint32)a1 + 8u)) + 12)), 0, sf_draft_guest_address(&pose[0]));
+        v42 = pose[1];
+        v43 = pose[2];
+        v44 = pose[3];
+        v4[32] = pose[0];
         v4[33] = v42;
         v4[34] = v43;
         v4[35] = v44;

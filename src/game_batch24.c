@@ -1,14 +1,14 @@
 #include "game_draft.h"
 uint32 sf_draft_call(uint32 target, uint32 argc, const uint32 *args);
 /* TODO Resolve exact missing SDK declarations and adapters */
-extern uint32 sub_8002FC5C();
-extern uint32 sub_8003EE3C();
+extern uint32 sub_8002FC5C(uint32 output);
+extern uint32 sub_8003EE3C(const sint32 *position, sint32 changed, sint32 kind);
 extern uint32 sub_80057B14();
 
-extern uint32 sub_80089440();
-extern uint32 sub_8008A3BC();
-extern uint32 sub_8008A3FC();
-extern uint32 sub_8008C464();
+extern uint32 sub_80089440(uint32 unused, uint32 buckets, uint32 bounds);
+extern uint32 sub_8008A3BC(sint32 owner, uint32 state);
+extern uint32 sub_8008A3FC(sint32 owner, uint32 state);
+extern uint32 sub_8008C464(sint16 identity);
 extern uint32 sub_800D990C();
 
 extern uint32 sub_800E3F54();
@@ -34,126 +34,63 @@ extern uint32 sub_800F0384();
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 sint32 sub_8009498C(uint32 a1, sint32 a2)
 {
-    int *native_a1 = SF_DRAFT_PTR(int, a1);
+    volatile uint32 *direction = SF_DRAFT_PTR(uint32, a1);
+    uint8 *matrix = SF_DRAFT_PTR(uint8, (uint32)a2);
+    uint32 first[8], second[8], plane[8];
+    uint32 index, height = 0u;
+    uint8 valid;
     FUNCTION_MARKER(0x8009498Cu, "SCUS_942.40");
-    int v4;
-    int v5;
-    int v6;
-    int v7;
-    int v8;
-    int v9;
-    int v11;
-    int v12;
-    int v13;
-    int v14;
-    int v15;
-    int v16;
-    int v17;
-    int v18;
-    int v19;
-    int v20;
-    int v21;
-    int v22;
-    int v23;
-    int v24;
-    int v25;
-    int v26;
-    int v27;
-    int v28;
-    int v29;
-    int v30;
-    int v31;
-    int v32;
-    int v33;
-    int v34;
-    char v35[4];
-    int v36;
-    int v37;
-
-    v14 = (*SF_DRAFT_PTR(uint32, 0x80013570u));
-    v15 = (*SF_DRAFT_PTR(uint32, 0x80013554u));
-    v16 = (*SF_DRAFT_PTR(uint32, 0x80013558u));
-    v17 = (*SF_DRAFT_PTR(uint32, 0x8001355Cu));
-    v18 = (*SF_DRAFT_PTR(uint32, 0x80013560u));
-    v19 = (*SF_DRAFT_PTR(uint32, 0x80013574u));
-    v20 = (*SF_DRAFT_PTR(uint32, 0x80013578u));
-    v21 = (*SF_DRAFT_PTR(uint32, 0x8001357Cu));
-    v22 = (*SF_DRAFT_PTR(uint32, 0x80013580u));
-    v23 = (*SF_DRAFT_PTR(uint32, 0x80013584u));
-    v24 = (*SF_DRAFT_PTR(uint32, 0x80013588u));
-    v25 = (*SF_DRAFT_PTR(uint32, 0x8001358Cu));
-    v26 = (*SF_DRAFT_PTR(uint32, 0x80013590u));
-    v11 = (*SF_DRAFT_PTR(uint32, 0x80013564u)) / 32;
-    v12 = (*SF_DRAFT_PTR(uint32, 0x80013568u)) / 32;
-    v13 = (*SF_DRAFT_PTR(uint32, 0x8001356Cu)) / 32;
-    v27 = (*SF_DRAFT_PTR(uint32, 0x80013594u));
-    v28 = (*SF_DRAFT_PTR(uint32, 0x80013598u));
-    v29 = (*SF_DRAFT_PTR(uint32, 0x8001359Cu));
-    v30 = (*SF_DRAFT_PTR(uint32, 0x800135A0u));
-    v31 = (*SF_DRAFT_PTR(uint32, 0x800135A4u));
-    v32 = (*SF_DRAFT_PTR(uint32, 0x800135A8u));
-    v33 = (*SF_DRAFT_PTR(uint32, 0x800135ACu));
-    v34 = (*SF_DRAFT_PTR(uint32, 0x800135B0u));
-    v4 = native_a1[1];
-    v5 = native_a1[2];
-    v6 = native_a1[3];
-    v31 = *native_a1;
-    v32 = v4;
-    v33 = v5;
-    v34 = v6;
-    sub_800E2004(sf_draft_guest_address(&v11), sf_draft_guest_address(&v27), sf_draft_guest_address(v35), sf_draft_guest_address(&v36));
-    v11 *= 32;
-    v12 = 32 * v36;
-    v13 *= 32;
-    if (v35[0])
+    for (index = 0u; index < 4u; ++index)
+        first[index] = r_u32(0x80013564u + index * 4u);
+    for (index = 0u; index < 4u; ++index)
+        first[4u + index] = r_u32(0x80013554u + index * 4u);
+    for (index = 0u; index < 4u; ++index)
+        second[index] = r_u32(0x80013574u + index * 4u);
+    for (index = 0u; index < 4u; ++index)
+        second[4u + index] = r_u32(0x80013584u + index * 4u);
+    for (index = 0u; index < 3u; ++index)
+        first[index] = (uint32)((sint32)first[index] / 32);
+    for (index = 0u; index < 8u; ++index)
+        plane[index] = r_u32(0x80013594u + index * 4u);
+    for (index = 0u; index < 4u; ++index)
+        plane[4u + index] = direction[index];
+    sub_800E2004(sf_draft_guest_address(first), sf_draft_guest_address(plane), sf_draft_guest_address(&valid), sf_draft_guest_address(&height));
+    first[0] <<= 5;
+    first[1] = height << 5;
+    first[2] <<= 5;
+    if (valid)
     {
-        v19 /= 32;
-        v20 /= 32;
-        v21 /= 32;
-        v27 = (*SF_DRAFT_PTR(uint32, 0x80013594u));
-        v28 = (*SF_DRAFT_PTR(uint32, 0x80013598u));
-        v29 = (*SF_DRAFT_PTR(uint32, 0x8001359Cu));
-        v30 = (*SF_DRAFT_PTR(uint32, 0x800135A0u));
-        v31 = (*SF_DRAFT_PTR(uint32, 0x800135A4u));
-        v32 = (*SF_DRAFT_PTR(uint32, 0x800135A8u));
-        v33 = (*SF_DRAFT_PTR(uint32, 0x800135ACu));
-        v34 = (*SF_DRAFT_PTR(uint32, 0x800135B0u));
-        v7 = native_a1[1];
-        v8 = native_a1[2];
-        v9 = native_a1[3];
-        v31 = *native_a1;
-        v32 = v7;
-        v33 = v8;
-        v34 = v9;
-        sub_800E2004(sf_draft_guest_address(&v19), sf_draft_guest_address(&v27), sf_draft_guest_address(v35), sf_draft_guest_address(&v37));
-        v19 *= 32;
-        v20 = 32 * v37;
-        v21 *= 32;
-        if (v35[0])
+        for (index = 0u; index < 3u; ++index)
+            second[index] = (uint32)((sint32)second[index] / 32);
+        for (index = 0u; index < 8u; ++index)
+            plane[index] = r_u32(0x80013594u + index * 4u);
+        for (index = 0u; index < 4u; ++index)
+            plane[4u + index] = direction[index];
+        sub_800E2004(sf_draft_guest_address(second), sf_draft_guest_address(plane), sf_draft_guest_address(&valid), sf_draft_guest_address(&height));
+        second[0] <<= 5;
+        second[1] = height << 5;
+        second[2] <<= 5;
+        if (valid)
         {
-            if ((unsigned int)(v11 + 32358) > 0xFCCC || (unsigned int)(v12 + 32358) > 0xFCCC || (unsigned int)(v13 + 32358) > 0xFCCC)
-            {
-                sub_800D990C(sf_draft_guest_address(&v11), 32358, sf_draft_guest_address(&v11));
-            }
-            if ((unsigned int)(v19 + 32358) > 0xFCCC || (unsigned int)(v20 + 32358) > 0xFCCC || (unsigned int)(v21 + 32358) > 0xFCCC)
-            {
-                sub_800D990C(sf_draft_guest_address(&v19), 32358, sf_draft_guest_address(&v19));
-            }
-            *SF_DRAFT_PTR(_WORD, a2) = v11;
-            *SF_DRAFT_PTR(_WORD, (a2 + 6)) = v12;
-            *SF_DRAFT_PTR(_WORD, (a2 + 12)) = v13;
-            *SF_DRAFT_PTR(_WORD, (a2 + 2)) = v15;
-            *SF_DRAFT_PTR(_WORD, (a2 + 8)) = v16;
-            *SF_DRAFT_PTR(_WORD, (a2 + 14)) = v17;
-            *SF_DRAFT_PTR(_WORD, (a2 + 4)) = v19;
-            *SF_DRAFT_PTR(_WORD, (a2 + 10)) = v20;
-            *SF_DRAFT_PTR(_WORD, (a2 + 16)) = v21;
-            *SF_DRAFT_PTR(_DWORD, (a2 + 20)) = v23;
-            *SF_DRAFT_PTR(_DWORD, (a2 + 24)) = v24;
-            *SF_DRAFT_PTR(_DWORD, (a2 + 28)) = v25;
+            if (first[0] + 32358u > 0xfcccu || first[1] + 32358u > 0xfcccu || first[2] + 32358u > 0xfcccu)
+                sub_800D990C(sf_draft_guest_address(first), 32358, sf_draft_guest_address(first));
+            if (second[0] + 32358u > 0xfcccu || second[1] + 32358u > 0xfcccu || second[2] + 32358u > 0xfcccu)
+                sub_800D990C(sf_draft_guest_address(second), 32358, sf_draft_guest_address(second));
+            *(uint16 *)(matrix + 0u) = (uint16)first[0];
+            *(uint16 *)(matrix + 6u) = (uint16)first[1];
+            *(uint16 *)(matrix + 12u) = (uint16)first[2];
+            *(uint16 *)(matrix + 2u) = (uint16)first[4];
+            *(uint16 *)(matrix + 8u) = (uint16)first[5];
+            *(uint16 *)(matrix + 14u) = (uint16)first[6];
+            *(uint16 *)(matrix + 4u) = (uint16)second[0];
+            *(uint16 *)(matrix + 10u) = (uint16)second[1];
+            *(uint16 *)(matrix + 16u) = (uint16)second[2];
+            *(uint32 *)(matrix + 20u) = second[4];
+            *(uint32 *)(matrix + 24u) = second[5];
+            *(uint32 *)(matrix + 28u) = second[6];
         }
     }
-    return (uint8)v35[0];
+    return valid;
 }
 
 // FUNCTION_MARKER 0x800CA7FCu 0x800ca7fc
@@ -586,8 +523,8 @@ process:
         mode = r_s16(0x801169EEu);
         if (!mode)
         {
-            /* TODO Mode-zero branch has no original XYZ producer */
-            sf_draft_unbound_stack_field(0x8003F634u, 0x10u);
+            sf_native_reticle_position_input(position);
+            goto transform_position;
         }
         sub_8003E908(1);
         if (active)
@@ -621,6 +558,7 @@ process:
         position[1] = r_s16(0x801169EAu);
         position[2] = r_s16(0x801169ECu);
     }
+transform_position:
     camera = r_u32(0x80115D84u);
     sub_800CB424(sf_draft_guest_address(position), r_u32(camera), sf_draft_guest_address(position));
     result = (sint32)(0u - (uint32)position[1]);
@@ -639,7 +577,7 @@ process:
             object = r_u32(owner_root + 76u * (uint32)target + 52u);
             kind = (sint16)sub_800D0028(r_u32(object + 8u));
         }
-        sub_8003EE3C((uint16 *)position, changed, kind);
+        sub_8003EE3C(position, (sint32)changed, kind);
     }
     random = (uint32)sub_800EC8F4() & 31u;
     colour = ((random + 33u) << 16) | ((random | 0xE0u) << 8) | (random + 33u) | 0x40000000u;
@@ -919,197 +857,150 @@ extern void sf_draft_geometry_800D2424_stage17(sint32 input1, sint32 input2, sin
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 void sub_800D2424(uint32 a1, sint32 a2, sint32 a3, sint32 a4)
 {
-    _DWORD *native_a1 = SF_DRAFT_PTR(_DWORD, a1);
+    uint32 polygon, chunk, matrices, colors, packet, scratch, chunks, batches;
+    uint32 words[8], index, floor, replicated, vertices, output, next_chunk;
+    uint32 packed0, packed1, position0, position1, position2, depth0, depth1, depth2;
+    uint32 depth, slot, uv0, uv1, link, triangles;
+    sint32 facing, x, y, unused_color;
+    uint32 mode = (uint32)(a2 >> 16), bias = (uint16)a2;
     FUNCTION_MARKER(0x800D2424u, "SCUS_942.40");
-    sint32 temporary_t6; /* TODO Geometry value type */
-    sint32 temporary_t5; /* TODO Geometry value type */
-    sint32 temporary_t4; /* TODO Geometry value type */
-    sint32 temporary_t3; /* TODO Geometry value type */
-    sint32 temporary_t2; /* TODO Geometry value type */
-    sint32 temporary_t1; /* TODO Geometry value type */
-    sint32 temporary_t0; /* TODO Geometry value type */
-    sint32 temporary_s6; /* TODO Geometry value type */
-    sint32 temporary_fp; /* TODO Geometry value type */
-    int v4;
-    int *v5;
-    int v6;
-    int *v7;
-    uint32 *v8;
-    int v9;
-    int v14;
-    uint32 v16 = 0x1F800000u;
-    int v17;
-    int v18;
-    int v20;
-    int v21;
-    int v22;
-    unsigned int v23;
-    int v27;
-    int v28;
-    unsigned int v29;
-    unsigned int v30;
-    unsigned int v31;
-    int v33;
-    int v34;
-    int v36;
-    int v37;
-    int v38;
-    _DWORD *v41 = SF_DRAFT_PTR(_DWORD, r_u32(0x8011651Cu));
-    int v42;
-    int v43;
-    int v44;
-    uint32 *v45;
-
-    (*SF_DRAFT_PTR(uint32, 0x1F8000BC)) = 528482496;
-    (*SF_DRAFT_PTR(uint32, 0x1F8003F0)) = (*SF_DRAFT_PTR(uint32, 0x8011652Cu));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003F4)) = (*SF_DRAFT_PTR(uint32, 0x80116530u));
-    v45 = SF_DRAFT_PTR(uint32, a4);
-    v44 = a3;
-    v4 = a2 >> 16;
-    v43 = (uint16)a2;
-    (*SF_DRAFT_PTR(uint32, 0x1F8003B0)) = (*SF_DRAFT_PTR(uint32, 0x8012DB98u));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003B4)) = (*SF_DRAFT_PTR(uint32, 0x8012DB9Cu));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003B8)) = (*SF_DRAFT_PTR(uint32, 0x8012DBA0u));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003BC)) = (*SF_DRAFT_PTR(uint32, 0x8012DBA4u));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003C0)) = (*SF_DRAFT_PTR(uint32, 0x8012DBA8u));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003D0)) = (*SF_DRAFT_PTR(uint32, 0x80130CD8u));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003D4)) = (*SF_DRAFT_PTR(uint32, 0x80130CDCu));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003D8)) = (*SF_DRAFT_PTR(uint32, 0x80130CE0u));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003DC)) = (*SF_DRAFT_PTR(uint32, 0x80130CE4u));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003E0)) = (*SF_DRAFT_PTR(uint32, 0x80130CE8u));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003E4)) = (*SF_DRAFT_PTR(uint32, 0x80130CECu));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003E8)) = (*SF_DRAFT_PTR(uint32, 0x80130CF0u));
-    (*SF_DRAFT_PTR(uint32, 0x1F8003EC)) = (*SF_DRAFT_PTR(uint32, 0x80130CF4u));
-    v42 = 620756991;
-    v5 = native_a1 + 9;
-    v6 = (*SF_DRAFT_PTR(uint32, 0x8012C8A0u));
-    v7 = &native_a1[native_a1[2] + 9];
-    v8 = SF_DRAFT_PTR(uint32, r_u32((uint32)a4 + 24u));
-    v9 = native_a1[1];
-    v45 = v8;
-    while (1)
+    w_u32(0x1F8000BCu, 0x1F8000C0u);
+    words[0] = r_u32(0x8011652Cu);
+    words[1] = r_u32(0x80116530u);
+    w_u32(0x1F8003F0u, words[0]);
+    w_u32(0x1F8003F4u, words[1]);
+    unused_color = r_s16(0x8011644Eu);
+    (void)unused_color;
+    colors = r_u32(0x8011651Cu);
+    for (index = 0u; index < 5u; ++index)
+        words[index] = r_u32(0x8012DB98u + 4u * index);
+    for (index = 0u; index < 5u; ++index)
+        w_u32(0x1F8003B0u + 4u * index, words[index]);
+    for (index = 0u; index < 8u; ++index)
+        words[index] = r_u32(0x80130CD8u + 4u * index);
+    for (index = 0u; index < 8u; ++index)
+        w_u32(0x1F8003D0u + 4u * index, words[index]);
+    polygon = a1 + 36u;
+    packet = r_u32(0x8012C8A0u);
+    chunk = a1 + 36u + 4u * r_u32(a1 + 8u);
+    matrices = r_u32((uint32)a4 + 24u);
+    chunks = r_u32(a1 + 4u);
+    scratch = 0x1F800000u;
+    for (;;)
     {
-        sub_800D2168(*v8);
-        temporary_t5 = ((*SF_DRAFT_PTR(uint32, 0x1F8003F4)) << 16) | (*SF_DRAFT_PTR(uint32, 0x1F8003F4));
-        temporary_t1 = *v41 | ((*SF_DRAFT_PTR(uint32, 0x1F8003F4)) << 16);
-        /* Geometry operation uses the project SDK bridge */
-        sf_draft_geometry_800D2424_stage1(temporary_t1);
-        temporary_t2 = v41[1] | (*SF_DRAFT_PTR(uint32, 0x1F8003F4));
-        /* Geometry operation uses the project SDK bridge */
-        sf_draft_geometry_800D2424_stage2(temporary_t2, temporary_t5);
-        temporary_t3 = v41[2] | ((*SF_DRAFT_PTR(uint32, 0x1F8003F4)) << 16);
-        v41 += 3;
-        /* Geometry operation uses the project SDK bridge */
-        sf_draft_geometry_800D2424_stage3(temporary_t3, temporary_t5);
-        v14 = v7[2];
-        temporary_fp = sf_draft_guest_address(v7 + 17);
-        v17 = v16;
+        sub_800D2168(r_u32(matrices));
+        floor = r_u32(0x1F8003F4u);
+        replicated = (floor << 16) | floor;
+        words[0] = r_u32(colors);
+        words[1] = r_u32(colors + 4u);
+        words[2] = r_u32(colors + 8u);
+        xport_gte_write_control(16u, words[0] | (floor << 16));
+        xport_gte_write_control(17u, words[1] | floor);
+        xport_gte_write_control(18u, replicated);
+        xport_gte_write_control(19u, words[2] | (floor << 16));
+        xport_gte_write_control(20u, replicated);
+        colors += 12u;
+        batches = r_u32(chunk + 8u);
+        vertices = chunk + 68u;
+        output = scratch;
         do
         {
-            /* Geometry operation uses the project SDK bridge */
-            sf_draft_geometry_800D2424_stage4(((uint32)temporary_fp + 0), ((uint32)temporary_fp + 4), ((uint32)temporary_fp + 8), ((uint32)temporary_fp + 0xC), ((uint32)temporary_fp + 0x10), ((uint32)temporary_fp + 0x14));
-            --v14;
-            temporary_fp += 24;
-            /* Geometry operation uses the project SDK bridge */
-            sf_draft_geometry_800D2424_stage5(((uint32)v17 + 0), ((uint32)v17 + 4), ((uint32)v17 + 8), ((uint32)v17 + 0xC), ((uint32)v17 + 0x10), ((uint32)v17 + 0x14));
-            v17 += 24;
-        } while (v14);
-        --v9;
-        v18 = *v7;
-        if (!v9)
+            for (index = 0u; index < 6u; ++index)
+                sf_gte_write_data(index, r_u32(vertices + 4u * index));
+            sf_gte_execute(0x280030u);
+            --batches;
+            vertices += 24u;
+            w_u32(output, sf_gte_read_data(12u));
+            w_u32(output + 4u, sf_gte_read_data(17u));
+            w_u32(output + 8u, sf_gte_read_data(13u));
+            w_u32(output + 12u, sf_gte_read_data(18u));
+            w_u32(output + 16u, sf_gte_read_data(14u));
+            w_u32(output + 20u, sf_gte_read_data(19u));
+            output += 24u;
+        } while (batches);
+        --chunks;
+        next_chunk = r_u32(chunk);
+        if (!chunks)
             break;
-        v8 = ++v45;
-        v7 = SF_DRAFT_PTR(int, ((char *)v7 + v18));
+        matrices += 4u;
+        scratch += (uint32)r_u16(chunk + 52u) << 3;
+        chunk += next_chunk;
     }
-    /* Geometry operation uses the project SDK bridge */
-    sf_draft_geometry_800D2424_stage6(sf_draft_guest_address(&v42), 0);
-    temporary_t0 = 4095;
-    /* Geometry operation uses the project SDK bridge */
-    sf_draft_geometry_800D2424_stage7(temporary_t0, temporary_t0);
-    v20 = v7[1] - 1;
-    v21 = v43;
-    v22 = v44;
+    sf_gte_write_data(6u, 0x24FFFFFFu);
+    sf_gte_write_data(8u, 0u);
+    sf_gte_write_data(0u, 4095u);
+    sf_gte_write_data(1u, 4095u);
+    sf_gte_execute(0xE80413u);
+    triangles = r_u32(chunk + 4u) - 1u;
     do
     {
-        v23 = v5[2];
-        temporary_t3 = HIWORD(v23) + 528482304;
-        temporary_t5 = HIWORD(v5[3]) + 528482304;
-        temporary_t4 = (uint16)v5[3] + 528482304;
-        /* Geometry operation uses the project SDK bridge */
-        sf_draft_geometry_800D2424_stage8(((uint32)temporary_t3 + 0), ((uint32)temporary_t4 + 0));
-        v27 = *SF_DRAFT_PTR(_DWORD, ((uint16)v5[3] + 0x1F800004));
-        /* Geometry operation uses the project SDK bridge */
-        sf_draft_geometry_800D2424_stage9(((uint32)temporary_t5 + 0));
-        v28 = *SF_DRAFT_PTR(_DWORD, (HIWORD(v5[3]) + 0x1F800004));
-        /* Geometry operation uses the project SDK bridge */
-        sf_draft_geometry_800D2424_stage10();
-        v29 = (unsigned int)(*SF_DRAFT_PTR(_DWORD, (HIWORD(v23) + 0x1F800004)) + v27 + v28) >> 2;
-        if (v29)
+        packed0 = r_u32(polygon + 8u);
+        packed1 = r_u32(polygon + 12u);
+        position0 = 0x1F800000u + (packed0 >> 16);
+        position1 = 0x1F800000u + (uint16)packed1;
+        position2 = 0x1F800000u + (packed1 >> 16);
+        sf_gte_write_data(12u, r_u32(position0));
+        depth0 = r_u32(position0 + 4u);
+        sf_gte_write_data(13u, r_u32(position1));
+        depth1 = r_u32(position1 + 4u);
+        sf_gte_write_data(14u, r_u32(position2));
+        depth2 = r_u32(position2 + 4u);
+        depth = (depth0 + depth1 + depth2) >> 2;
+        sf_gte_execute(0x1400006u);
+        if (depth)
         {
-            v30 = (unsigned int)(*SF_DRAFT_PTR(_DWORD, (HIWORD(v23) + 0x1F800004)) + v27 + v28) >> 2;
-            v31 = ((v29 - v21) & 0xFFFFFFFC) + v22;
-            /* Geometry operation uses the project SDK bridge */
-            sf_draft_geometry_800D2424_stage11(&temporary_t6);
-            v33 = *v5;
-            v34 = v5[1];
-            if (temporary_t6 > 0)
+            slot = ((depth - bias) & 0xFFFFFFFCu) + (uint32)a3;
+            facing = (sint32)sf_gte_read_data(24u);
+            uv0 = r_u32(polygon);
+            uv1 = r_u32(polygon + 4u);
+            if (facing > 0)
             {
-                if (temporary_t6 >= 65)
-                    goto LABEL_16;
-                /* Geometry operation uses the project SDK bridge */
-                sf_draft_geometry_800D2424_stage12(&temporary_s6);
-                v36 = (__int16)temporary_s6;
-                if ((__int16)temporary_s6 <= 0)
-                    v36 = -(__int16)temporary_s6;
-                if (v36 < 195)
+                x = (sint16)sf_gte_read_data(12u);
+                y = (sint32)sf_gte_read_data(12u) >> 16;
+                if (x <= 0)
+                    x = -x;
+                if (y <= 0)
+                    y = -y;
+                if (facing >= 65 || (x < 195 && y < 123))
                 {
-                    v37 = temporary_s6 >> 16;
-                    if (temporary_s6 >> 16 <= 0)
-                        v37 = -v37;
-                    if (v37 < 123)
+                    link = r_u32(slot) & 0xFFFFFFu;
+                    if (mode & 0x10u)
                     {
-                    LABEL_16:
-                        v38 = *SF_DRAFT_PTR(_DWORD, v31) & 0xFFFFFF;
-                        if ((v4 & 0x10) != 0)
+                        if ((sint32)packet < r_s32(0x1F8003F0u))
                         {
-                            if (v6 < (*SF_DRAFT_PTR(sint32, 0x1F8003F0)))
-                            {
-                                *SF_DRAFT_PTR(_DWORD, v6) = v38 | 0x4000000;
-                                *SF_DRAFT_PTR(_DWORD, (v6 + 4)) = 536936264;
-                                /* Geometry operation uses the project SDK bridge */
-                                sf_draft_geometry_800D2424_stage13(((uint32)v6 + 8), ((uint32)v6 + 0xC), ((uint32)v6 + 0x10));
-                                *SF_DRAFT_PTR(_DWORD, (v6 + 20)) = v30;
-                                *SF_DRAFT_PTR(_DWORD, v31) = v6;
-                                *SF_DRAFT_PTR(_BYTE, (v31 + 3)) = 0;
-                                v6 += 24;
-                            }
+                            w_u32(packet, link | 0x04000000u);
+                            w_u32(packet + 4u, 0x2000FF48u);
+                            w_u32(packet + 8u, sf_gte_read_data(12u));
+                            w_u32(packet + 12u, sf_gte_read_data(13u));
+                            w_u32(packet + 16u, sf_gte_read_data(14u));
+                            w_u32(packet + 20u, depth);
+                            w_u32(slot, packet);
+                            w_u8(slot + 3u, 0u);
+                            packet += 24u;
                         }
-                        else
-                        {
-                            *SF_DRAFT_PTR(_DWORD, v6) = v38 | 0x7000000;
-                            /* Geometry operation uses the project SDK bridge */
-                            sf_draft_geometry_800D2424_stage14(((uint32)v6 + 4), ((uint32)v6 + 8));
-                            *SF_DRAFT_PTR(_DWORD, (v6 + 12)) = v33;
-                            /* Geometry operation uses the project SDK bridge */
-                            sf_draft_geometry_800D2424_stage15(((uint32)v6 + 0x10));
-                            *SF_DRAFT_PTR(_DWORD, (v6 + 20)) = v34;
-                            /* Geometry operation uses the project SDK bridge */
-                            sf_draft_geometry_800D2424_stage16(((uint32)v6 + 0x18));
-                            *SF_DRAFT_PTR(_WORD, (v6 + 28)) = v23;
-                            *SF_DRAFT_PTR(_DWORD, v31) = v6;
-                            *SF_DRAFT_PTR(_BYTE, (v31 + 3)) = 0;
-                            v6 += 32;
-                        }
+                    }
+                    else
+                    {
+                        w_u32(packet, link | 0x07000000u);
+                        w_u32(packet + 4u, sf_gte_read_data(22u));
+                        w_u32(packet + 8u, sf_gte_read_data(12u));
+                        w_u32(packet + 12u, uv0);
+                        w_u32(packet + 16u, sf_gte_read_data(13u));
+                        w_u32(packet + 20u, uv1);
+                        w_u32(packet + 24u, sf_gte_read_data(14u));
+                        w_u16(packet + 28u, (uint16)packed0);
+                        w_u32(slot, packet);
+                        w_u8(slot + 3u, 0u);
+                        packet += 32u;
                     }
                 }
             }
         }
-        v5 += 4;
-    } while (v20-- != 0);
-    (*SF_DRAFT_PTR(uint32, 0x8012C8A0u)) = v6;
-    temporary_t3 = 0;
-    /* Geometry operation uses the project SDK bridge */
-    sf_draft_geometry_800D2424_stage17(temporary_t3, temporary_t3, temporary_t3, temporary_t3, temporary_t3);
+        polygon += 16u;
+    } while (triangles-- != 0u);
+    w_u32(0x8012C8A0u, packet);
+    for (index = 16u; index <= 20u; ++index)
+        xport_gte_write_control(index, 0u);
 }
 
 // FUNCTION_MARKER 0x8008294Cu 0x8008294c
@@ -1130,7 +1021,7 @@ uint32 sub_8008294C(unsigned __int8 a1)
     char v12;
     int v13;
     int v14 = SF_DRAFT_GP;
-    void (*v15)(int);
+    uint32 callback;
     int *v16;
     bool v17;
     int *v18;
@@ -1154,7 +1045,7 @@ uint32 sub_8008294C(unsigned __int8 a1)
     {
         sub_800ED6FC(9, 0);
         if (!v2)
-            sub_800828A4((*SF_DRAFT_PTR(uint32, 0x80116B3Cu)));
+            sub_800828A4(0x80116B3Cu);
         *SF_DRAFT_PTR(_DWORD, (v1 + 1076)) = 0;
         *SF_DRAFT_PTR(_BYTE, (v1 + 1080)) = 0;
         *SF_DRAFT_PTR(_DWORD, (v1 + 1092)) = (*SF_DRAFT_PTR(uint32, 0x80115C78u));
@@ -1177,7 +1068,7 @@ uint32 sub_8008294C(unsigned __int8 a1)
         {
             if (*SF_DRAFT_PTR(_DWORD, (v1 + 1076)))
             {
-                result = sub_800F0520(1, (*SF_DRAFT_PTR(uint32, 0x80116AB8u)));
+                result = sub_800F0520(1, 0x80116AB8u);
                 v13 = *SF_DRAFT_PTR(_DWORD, r_u32((v1 + 1076)));
                 if (!v13)
                     goto LABEL_8;
@@ -1203,9 +1094,12 @@ uint32 sub_8008294C(unsigned __int8 a1)
                     result = sub_800DE6E0(sf_draft_guest_address(v16), r_u32(SF_DRAFT_GP + 1076u));
                     goto LABEL_8;
                 }
-                v15 = *(void (**)(int))(v13 + 16);
-                if (v15)
-                    v15(v13);
+                callback = r_u32((uint32)v13 + 16u);
+                if (callback != 0u)
+                {
+                    uint32 argument = (uint32)v13;
+                    sf_draft_call(callback, 1u, &argument);
+                }
                 v18 = SF_DRAFT_PTR(int, 0x80116B3Cu);
                 if (!(*SF_DRAFT_PTR(uint32, 0x80115C78u)))
                     v18 = SF_DRAFT_PTR(uint32, 0x80116A08u);
@@ -1216,7 +1110,7 @@ uint32 sub_8008294C(unsigned __int8 a1)
                 v19 = *SF_DRAFT_PTR(_DWORD, (v1 + 1076));
                 if (v19)
                 {
-                    result = *SF_DRAFT_PTR(uint8, (*(_DWORD *)v19 + 12));
+                    result = r_u8(r_u32((uint32)v19) + 12u);
                     if (!result)
                         return result;
                 }
@@ -1235,14 +1129,14 @@ uint32 sub_8008294C(unsigned __int8 a1)
             }
             if (result)
                 return result;
-            v20 = sub_800ED558(1, (*SF_DRAFT_PTR(uint32, 0x80116AB8u)));
+            v20 = sub_800ED558(1, 0x80116AB8u);
             LOBYTE((*SF_DRAFT_PTR(uint32, 0x8010D024u))) = 0;
             if (!v20)
             {
                 if (!*SF_DRAFT_PTR(_DWORD, (v21 + 1072)))
                 {
                     v9 = sub_800E3F54(-1);
-                    *SF_DRAFT_PTR(_DWORD, (v10 + 1072)) = v9 + 120;
+                    *SF_DRAFT_PTR(_DWORD, (v10 + 1072)) = (uint32)v9 + 120u;
                     result = *SF_DRAFT_PTR(_DWORD, (v10 + 1104));
                     v11 = *SF_DRAFT_PTR(_WORD, (v10 + 1108));
                     v12 = *SF_DRAFT_PTR(_BYTE, (v10 + 1110));
@@ -1259,8 +1153,9 @@ uint32 sub_8008294C(unsigned __int8 a1)
             }
             if (v20 == 5)
             {
+                uint32 message = r_u32(SF_DRAFT_GP + 1112u);
                 v23 = *SF_DRAFT_PTR(_WORD, (v21 + 1116));
-                (*SF_DRAFT_PTR(uint32, 0x8010D024u)) = *SF_DRAFT_PTR(_DWORD, (v21 + 1112));
+                (*SF_DRAFT_PTR(uint32, 0x8010D024u)) = message;
                 (*SF_DRAFT_PTR(uint16, 0x8010D028u)) = v23;
                 sub_800ED6FC(9, 0);
             }
@@ -1306,7 +1201,7 @@ uint32 sub_8008294C(unsigned __int8 a1)
     if (!(*SF_DRAFT_PTR(uint8, 0x80116944u)))
     {
         sub_800EC924(sf_draft_guest_address(SF_DRAFT_PTR(uint32, 0x8010D024u)), sf_draft_guest_address("WAIT %d"), (*SF_DRAFT_PTR(int, (v1 + 1088)) >> 3) + 1);
-        result = *SF_DRAFT_PTR(_DWORD, (v7 + 1088)) + 1;
+        result = (sint32)(r_u32(SF_DRAFT_GP + 1088u) + 1u);
         *SF_DRAFT_PTR(_DWORD, (v7 + 1088)) = result;
         if (result == 61)
         {
@@ -1499,7 +1394,7 @@ sint32 sub_80061410(sint32 a1)
         {
             v10 = *SF_DRAFT_PTR(__int16, (a1 + 2));
             if (v10 != 666 && *SF_DRAFT_PTR(_WORD, (20 * *SF_DRAFT_PTR(_DWORD, (76 * v10 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)))) + (*SF_DRAFT_PTR(uint32, 0x80116B98u)))) == 92)
-                sub_8008C464();
+                sub_8008C464((sint16)v10);
             v11 = *SF_DRAFT_PTR(uint8, (v4 + 71));
             if (v11 >= 0x29 && (*SF_DRAFT_PTR(_DWORD, (v4 + 32)) & 2) == 0)
                 *SF_DRAFT_PTR(_BYTE, (v4 + 71)) = v11 - 20;

@@ -1,7 +1,7 @@
 #include "game_draft.h"
 uint32 sf_draft_call(uint32 target, uint32 argc, const uint32 *args);
 /* TODO Resolve exact missing SDK declarations and adapters */
-extern uint32 sub_80086540();
+extern uint32 sub_80086540(uint16 item, uint32 delay);
 
 extern uint32 sub_800EC8D4();
 extern uint32 sub_800ED6FC();
@@ -930,35 +930,32 @@ sint32 sub_8003B1FC(void)
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 sint32 sub_800DB558(sint32 a1)
 {
+    uint32 output = (uint32)a1;
+    uint32 object, first, second, third;
     FUNCTION_MARKER(0x800DB558u, "SCUS_942.40");
-    _DWORD *v2;
-    int v3;
-    int v4;
-    int v5;
-    int v6;
-    int v7;
-    int result;
-
-    v2 = SF_DRAFT_PTR(_DWORD, sub_800DE414(36));
-    *SF_DRAFT_PTR(_DWORD, a1) = sf_draft_guest_address(v2);
-    if (!v2)
+    object = (uint32)sub_800DE414(36);
+    sf_character_event_write(output, object, 4u);
+    if (!object)
         return 3;
-    v3 = (*SF_DRAFT_PTR(uint32, 0x8010E1F0u));
-    v4 = (*SF_DRAFT_PTR(uint32, 0x8010E1F4u));
-    *v2 = sf_draft_guest_address(SF_DRAFT_PTR(_DWORD, 0x8010E1ECu));
-    v2[1] = v3;
-    v2[2] = v4;
-    v5 = (*SF_DRAFT_PTR(uint32, 0x8010E1FCu));
-    v6 = (*SF_DRAFT_PTR(uint32, 0x8010E200u));
-    v2[3] = (*SF_DRAFT_PTR(uint32, 0x8010E1F8u));
-    v2[4] = v5;
-    v2[5] = v6;
-    v7 = (*SF_DRAFT_PTR(uint32, 0x8010E208u));
-    v2[6] = (*SF_DRAFT_PTR(uint32, 0x8010E204u));
-    v2[7] = v7;
-    result = 0;
-    *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, a1) + 32)) = 0;
-    return result;
+    first = r_u32(0x8010E1ECu);
+    second = r_u32(0x8010E1F0u);
+    third = r_u32(0x8010E1F4u);
+    w_u32(object, first);
+    w_u32(object + 4u, second);
+    w_u32(object + 8u, third);
+    first = r_u32(0x8010E1F8u);
+    second = r_u32(0x8010E1FCu);
+    third = r_u32(0x8010E200u);
+    w_u32(object + 12u, first);
+    w_u32(object + 16u, second);
+    w_u32(object + 20u, third);
+    first = r_u32(0x8010E204u);
+    second = r_u32(0x8010E208u);
+    w_u32(object + 24u, first);
+    w_u32(object + 28u, second);
+    object = sf_character_event_read(output, 4u);
+    w_u32(object + 32u, 0u);
+    return 0;
 }
 
 // FUNCTION_MARKER 0x800CBBD8u 0x800cbbd8
@@ -1050,7 +1047,7 @@ sint32 sub_800CB994(sint32 a1, sint32 a2)
     FUNCTION_MARKER(0x800CB994u, "SCUS_942.40");
     int v3;
     int result;
-    void (*v5)(int, unsigned int, _DWORD);
+    uint32 v5;
     int v6;
 
     v3 = sub_800CB6DC(a1, a2);
@@ -1059,9 +1056,9 @@ sint32 sub_800CB994(sint32 a1, sint32 a2)
     {
         if (*SF_DRAFT_PTR(int, (v3 + 32)) < 0)
         {
-            v5 = *(void (**)(int, unsigned int, _DWORD))(v3 + 28);
+            v5 = r_u32((uint32)v3 + 28u);
             if (v5)
-                v5(a1, 0x80000000, *SF_DRAFT_PTR(_DWORD, (v3 + 36)));
+                sf_draft_call(v5, 3u, (const uint32[]){(uint32)a1, 0x80000000u, r_u32((uint32)v3 + 36u)});
         }
         sub_800DE6E0(a1 + 32u, r_u32((uint32)v3));
         result = 0;

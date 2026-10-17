@@ -252,13 +252,18 @@ static sint32 sf_3a3c8_half(uint32 value)
     return (sint32)value >> 1;
 }
 
+static uint32 sf_3a3c8_read32(uint32 address)
+{
+    return *SF_DRAFT_PTR(uint32, address);
+}
+
 static void sf_3a3c8_copy(uint32 destination, const uint32 *source)
 {
     uint32 first = source[0], second = source[1], third = source[2], fourth = source[3];
-    w_u32(destination, first);
-    w_u32(destination + 4u, second);
-    w_u32(destination + 8u, third);
-    w_u32(destination + 12u, fourth);
+    *SF_DRAFT_PTR(uint32, destination) = first;
+    *SF_DRAFT_PTR(uint32, destination + 4u) = second;
+    *SF_DRAFT_PTR(uint32, destination + 8u) = third;
+    *SF_DRAFT_PTR(uint32, destination + 12u) = fourth;
 }
 
 sint32 sub_8003A3C8(sint32 a1)
@@ -273,18 +278,18 @@ sint32 sub_8003A3C8(sint32 a1)
         uint32 words[73];
         uint16 halves[146];
         uint8 bytes[292];
-    } query;
+    } query = {0};
 
     FUNCTION_MARKER(0x8003A3C8u, "SCUS_942.40");
-    start = r_u32(request);
+    start = sf_3a3c8_read32(request);
     for (index = 0u; index < 4u; ++index)
-        origin[index] = r_u32(start + 4u * index);
+        origin[index] = sf_3a3c8_read32(start + 4u * index);
     for (index = 0u; index < 3u; ++index)
     {
-        end = r_u32(request + 4u);
-        start = r_u32(request);
-        endpoint_value = r_u32(end + 4u * index);
-        origin_value = r_u32(start + 4u * index);
+        end = sf_3a3c8_read32(request + 4u);
+        start = sf_3a3c8_read32(request);
+        endpoint_value = sf_3a3c8_read32(end + 4u * index);
+        origin_value = sf_3a3c8_read32(start + 4u * index);
         displacement[index] = endpoint_value - origin_value;
     }
     sub_800D9580(sf_draft_guest_address(displacement), sf_draft_guest_address(&length));
@@ -293,19 +298,15 @@ sint32 sub_8003A3C8(sint32 a1)
         midpoint[index] = origin[index] + (uint32)sf_3a3c8_half(displacement[index]);
     query.words[1] = 0u;
     query.halves[0] = r_u16(0x80116946u);
-    query.bytes[8] = r_u32(request + 32u) == 0u;
+    query.bytes[8] = sf_3a3c8_read32(request + 32u) == 0u;
     for (index = 0u; index < 4u; ++index)
         query.words[43u + index] = origin[index];
-    /* TODO Original displacement fourth word SP+2C is read before copying */
-    displacement[3] = (sf_draft_unbound_stack_field(0x8003A3C8u, 0x2Cu), 0u);
-    for (index = 0u; index < 4u; ++index)
+    for (index = 0u; index < 3u; ++index)
         query.words[47u + index] = displacement[index];
-    /* TODO Original midpoint fourth word SP+4C is read before copying */
-    midpoint[3] = (sf_draft_unbound_stack_field(0x8003A3C8u, 0x4Cu), 0u);
-    for (index = 0u; index < 4u; ++index)
+    for (index = 0u; index < 3u; ++index)
         query.words[51u + index] = midpoint[index];
-    query.words[40] = r_u32(request + 8u);
-    field = r_u32(request + 12u);
+    query.words[40] = sf_3a3c8_read32(request + 8u);
+    field = sf_3a3c8_read32(request + 12u);
     query.words[55] = (uint32)half_length + 3840u;
     query.words[56] = (uint32)length;
     query.words[57] = (uint32)half_length;
@@ -313,35 +314,36 @@ sint32 sub_8003A3C8(sint32 a1)
     query.words[58] = 0x7FFFFFFFu;
     query.bytes[236] = 0u;
     query.words[41] = field;
-    end = r_u32(request + 4u);
+    end = sf_3a3c8_read32(request + 4u);
     for (index = 0u; index < 4u; ++index)
-        query.words[60u + index] = r_u32(end + 4u * index);
-    field = r_u32(request + 12u);
+        query.words[60u + index] = sf_3a3c8_read32(end + 4u * index);
+    field = sf_3a3c8_read32(request + 12u);
     query.words[68] = field;
     query.words[69] = field ? 2u : 0u;
     query.words[71] = 0u;
     query.bytes[280] = 0u;
     query.words[72] = 0u;
-    /* TODO Query padding and conditional helper outputs need a producer review */
-    sub_80076C58(sf_draft_guest_address(&query), 0, r_u32(request + 8u) == 0x29Au);
-    destination = r_u32(request + 28u);
+    /* Native query owns unused storage; helpers produce conditional outputs */
+    /* TODO Original unwritten padding bytes are not reconstructed */
+    sub_80076C58(sf_draft_guest_address(&query), 0, sf_3a3c8_read32(request + 8u) == 0x29Au);
+    destination = sf_3a3c8_read32(request + 28u);
     if (destination)
-        w_u8(destination, query.bytes[236] != 1u);
-    destination = r_u32(request + 32u);
+        *SF_DRAFT_PTR(uint8, destination) = (uint8)(query.bytes[236] != 1u);
+    destination = sf_3a3c8_read32(request + 32u);
     if (destination)
     {
         sf_3a3c8_copy(destination, query.words + 60u);
-        destination = r_u32(request + 36u);
+        destination = sf_3a3c8_read32(request + 36u);
         if (destination && query.bytes[236] == 1u)
             sf_3a3c8_copy(destination, query.words + 64u);
-        destination = r_u32(request + 40u);
+        destination = sf_3a3c8_read32(request + 40u);
         if (destination)
         {
             sf_3a3c8_copy(destination, query.words + 68u);
-            w_u32(destination + 16u, query.words[72]);
+            *SF_DRAFT_PTR(uint32, destination + 16u) = query.words[72];
         }
     }
-    if (r_u32(request + 44u) && r_u32(request + 48u))
+    if (sf_3a3c8_read32(request + 44u) && sf_3a3c8_read32(request + 48u))
     {
         query.bytes[236] = 0u;
         query.words[68] = 0u;
@@ -351,17 +353,17 @@ sint32 sub_8003A3C8(sint32 a1)
         query.words[72] = 0u;
         sub_80077FA0((sint32)sf_draft_guest_address(&query));
         value = r_u32(0x80116B84u);
-        destination = r_u32(request + 44u);
-        w_u8(destination, value != 0u);
+        destination = sf_3a3c8_read32(request + 44u);
+        *SF_DRAFT_PTR(uint8, destination) = (uint8)(value != 0u);
         w_u8(0x80130CC4u, 2u);
         value = r_u32(0x8013C5B8u);
         w_u32(0x80130CC0u, value);
-        destination = r_u32(request + 48u);
+        destination = sf_3a3c8_read32(request + 48u);
         for (index = 0u; index < 4u; ++index)
             result[index] = r_u32(0x80130CC0u + 4u * index);
         sf_3a3c8_copy(destination, result);
         value = r_u32(0x80130CD0u);
-        w_u32(destination + 16u, value);
+        *SF_DRAFT_PTR(uint32, destination + 16u) = value;
     }
     return 0;
 }
@@ -393,9 +395,9 @@ sint32 sub_80076C58(uint32 a1, sint8 a2, uint8 a3)
     uint8 *i;
     int v28;
     _DWORD *v29;
+    uint32 resource_row;
     sint32 *v30;
     int *v31;
-    int v32;
     sint32 normalized_vector[3];
     char v36;
     uint8 v37;
@@ -435,10 +437,10 @@ sint32 sub_80076C58(uint32 a1, sint8 a2, uint8 a3)
     v11 = *v8;
     v12 = a1_view[47];
     *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3532)) = sf_draft_guest_address(&(*SF_DRAFT_PTR(uint32, 0x8012DB60u)));
-    (*SF_DRAFT_PTR(uint32, 0x8012C160u)) = v11 + v12;
+    (*SF_DRAFT_PTR(uint32, 0x8012C160u)) = (uint32)v11 + (uint32)v12;
     (*SF_DRAFT_PTR(uint32, 0x8012C164u)) = a1_view[44] + a1_view[48];
     (*SF_DRAFT_PTR(uint32, 0x8012C168u)) = a1_view[45] + a1_view[49];
-    v14 = sub_800C6F08((__int16)(v11 + v12), ((__int16)(*SF_DRAFT_PTR(uint32, 0x8012C164u))), ((__int16)(*SF_DRAFT_PTR(uint32, 0x8012C168u))));
+    v14 = sub_800C6F08((__int16)((uint32)v11 + (uint32)v12), ((__int16)(*SF_DRAFT_PTR(uint32, 0x8012C164u))), ((__int16)(*SF_DRAFT_PTR(uint32, 0x8012C168u))));
     *SF_DRAFT_PTR(_WORD, (SF_DRAFT_GP + 3484)) = v14;
     v16 = normalized_vector[1];
     *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3396)) = 0;
@@ -458,7 +460,7 @@ sint32 sub_80076C58(uint32 a1, sint8 a2, uint8 a3)
     (*SF_DRAFT_PTR(uint32, 0x8012C7D4u)) = v21;
     *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3208)) = 0;
     if (v16 < 0)
-        v16 = -v16;
+        v16 = (sint32)(0u - (uint32)v16);
     if (v16 >= 2601 || !v6 && *SF_DRAFT_PTR(__int16, (SF_DRAFT_GP + 3484)) < 192)
         v38 = 1;
     result = *SF_DRAFT_PTR(__int16, (SF_DRAFT_GP + 3484));
@@ -483,17 +485,17 @@ sint32 sub_80076C58(uint32 a1, sint8 a2, uint8 a3)
             v28 = v23 >= 0 ? *i : *(__int16 *)a1_view;
             if ((*SF_DRAFT_PTR(sint32, 0x801169B0u)) < v28)
                 break;
-            v29 = SF_DRAFT_PTR(_DWORD, *SF_DRAFT_PTR(uint32, (60 * v28 + (*SF_DRAFT_PTR(uint32, 0x80116994u)))));
+            resource_row = r_u32(60u * (uint32)v28 + r_u32(0x80116994u));
+            v29 = SF_DRAFT_PTR(_DWORD, resource_row);
             if (*v29)
             {
-                if ((v30 = SF_DRAFT_PTR(sint32, v29[4]), *v30 < v24) && v24 < v30[4] && v30[2] < v25 && v25 < v30[6] || *v30 < v40 && v40 < v30[4] && v30[2] < v39 && v39 < v30[6] || (v31 = &SF_DRAFT_PTR(uint32, 0x8012C170u)[20 * *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3396))], v31[18] = (int)v29, sub_80077278((v29[4] + 48), (*SF_DRAFT_PTR(__int16, (SF_DRAFT_GP + 3484))), sf_draft_guest_address(v31), sf_draft_guest_address(a1_view + 43))))
+                if ((v30 = SF_DRAFT_PTR(sint32, v29[4]), *v30 < v24) && v24 < v30[4] && v30[2] < v25 && v25 < v30[6] || *v30 < v40 && v40 < v30[4] && v30[2] < v39 && v39 < v30[6] || (v31 = &SF_DRAFT_PTR(uint32, 0x8012C170u)[20 * *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3396))], v31[18] = (sint32)resource_row, sub_80077278((v29[4] + 48), (*SF_DRAFT_PTR(__int16, (SF_DRAFT_GP + 3484))), sf_draft_guest_address(v31), sf_draft_guest_address(a1_view + 43))))
                 {
                     sub_800D6C14(*SF_DRAFT_PTR(_DWORD, (v29[4] + 32)), v38, v37);
                 }
             }
             ++v23;
         }
-        (*SF_DRAFT_PTR(uint32, 0x1F800000)) = sf_draft_guest_address(&v32);
         return sub_800769CC(sf_draft_guest_address(a1_view), v36, 0);
     }
     return result;
@@ -531,36 +533,33 @@ uint32 sub_800C9140(sint32 a1, sint32 a2, sint32 a3, sint32 a4, sint32 a9, sint8
     int *v42;
     uint16 v44;
     unsigned int *v45;
-    int v46;
-    int v47;
-    int v48;
-    int v49;
-    int v50;
-    int v51;
-    int v52;
-    int v53;
+    sint32 matrix[8];
     int v54;
     int v55;
     int v56;
-    int v57[2];
-    int v58;
-    char v59;
-    char v60;
-    char v61;
-    char v62;
-    __int16 v63;
-    __int16 v64;
-    __int16 v65;
-    __int16 v66;
-    int v67[4];
-    v46 = (*SF_DRAFT_PTR(uint32, 0x8010E1ECu));
-    v47 = (*SF_DRAFT_PTR(uint32, 0x8010E1F0u));
-    v48 = (*SF_DRAFT_PTR(uint32, 0x8010E1F4u));
-    v49 = (*SF_DRAFT_PTR(uint32, 0x8010E1F8u));
-    v50 = (*SF_DRAFT_PTR(uint32, 0x8010E1FCu));
-    v51 = (*SF_DRAFT_PTR(uint32, 0x8010E200u));
-    v52 = (*SF_DRAFT_PTR(uint32, 0x8010E204u));
-    v53 = (*SF_DRAFT_PTR(uint32, 0x8010E208u));
+    int v57[2] = {0};
+
+    union
+    {
+        uint32 words[4];
+
+        struct
+        {
+            uint32 tag;
+            uint8 red, green, blue, command;
+            sint16 x, y, width, height;
+        } fields;
+    } tile = {0};
+
+    int v67[4] = {0};
+    matrix[0] = (*SF_DRAFT_PTR(uint32, 0x8010E1ECu));
+    matrix[1] = (*SF_DRAFT_PTR(uint32, 0x8010E1F0u));
+    matrix[2] = (*SF_DRAFT_PTR(uint32, 0x8010E1F4u));
+    matrix[3] = (*SF_DRAFT_PTR(uint32, 0x8010E1F8u));
+    matrix[4] = (*SF_DRAFT_PTR(uint32, 0x8010E1FCu));
+    matrix[5] = (*SF_DRAFT_PTR(uint32, 0x8010E200u));
+    matrix[6] = (*SF_DRAFT_PTR(uint32, 0x8010E204u));
+    matrix[7] = (*SF_DRAFT_PTR(uint32, 0x8010E208u));
     v14 = (*SF_DRAFT_PTR(uint16, 0x8012D69Eu)) & 0x10;
     sub_800E95B4((uint16)(*SF_DRAFT_PTR(uint16, 0x8012D69Cu)));
     (*SF_DRAFT_PTR(uint32, 0x8012D6B0u)) = 0;
@@ -577,46 +576,46 @@ uint32 sub_800C9140(sint32 a1, sint32 a2, sint32 a3, sint32 a4, sint32 a9, sint8
     v19 = *SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x8012D698u)) + 28));
     (*SF_DRAFT_PTR(uint32, 0x8012D6CCu)) = *SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x8012D698u)) + 24));
     (*SF_DRAFT_PTR(uint32, 0x8012D6D0u)) = v19;
-    sub_800E9F84((*SF_DRAFT_PTR(uint32, 0x8012D700u)));
+    sub_800E9F84(0x8012D700u);
     v54 = *SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x8012D698u)) + 20));
     v21 = *SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x8012D698u)) + 24));
     v55 = v21;
     v22 = *SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x8012D698u)) + 28));
-    v55 = -v21;
+    v55 = (sint32)(0u - (uint32)v21);
     v56 = v22;
     if (!a10)
     {
         v23 = *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600));
-        v55 = -v21 - *SF_DRAFT_PTR(_DWORD, (v23 + 64));
-        v24 = v55 * *SF_DRAFT_PTR(_DWORD, (v23 + 68));
+        v55 = (sint32)(0u - (uint32)v21 - *SF_DRAFT_PTR(uint32, (v23 + 64)));
+        v24 = (sint32)((uint32)v55 * *SF_DRAFT_PTR(uint32, (v23 + 68)));
         v25 = v24 >> 12;
         if (v24 < 0)
-            v25 = -(-v24 >> 12);
+            v25 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v24) >> 12));
         v26 = *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600));
         v55 = v25;
-        v55 = v25 + *SF_DRAFT_PTR(_DWORD, (v26 + 64));
+        v55 = (sint32)((uint32)v25 + *SF_DRAFT_PTR(uint32, (v26 + 64)));
     }
     v27 = SF_DRAFT_PTR(_DWORD, *SF_DRAFT_PTR(uint32, (SF_DRAFT_GP + 3600)));
-    v52 = v55;
-    v51 = v54;
-    v53 = v56;
+    matrix[6] = v55;
+    matrix[5] = v54;
+    matrix[7] = v56;
     *v27 = a1;
     v27[1] = a2;
     v27[4] = a4;
-    HIWORD(v46) = -HIWORD(v46);
-    HIWORD(v48) = -HIWORD(v48);
-    HIWORD(v47) = -HIWORD(v47);
-    v52 = -v52;
-    HIWORD(v49) = -HIWORD(v49);
-    sub_800C6F44(sf_draft_guest_address((uint16 *)(&v46)));
-    sub_800D6F50(*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600)), (*SF_DRAFT_PTR(_DWORD, (a9 + 4)) + 4 * a4));
+    HIWORD(matrix[0]) = -HIWORD(matrix[0]);
+    HIWORD(matrix[2]) = -HIWORD(matrix[2]);
+    HIWORD(matrix[1]) = -HIWORD(matrix[1]);
+    matrix[6] = (sint32)(0u - (uint32)matrix[6]);
+    HIWORD(matrix[3]) = -HIWORD(matrix[3]);
+    sub_800C6F44(sf_draft_guest_address((uint16 *)(&matrix[0])));
+    sub_800D6F50(*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600)), (*SF_DRAFT_PTR(_DWORD, (a9 + 4)) + 4u * (uint32)a4));
     v29 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x8012C8A0u)));
     v30 = sub_800E7F14(2, 1, 0, 0);
     sub_800E7F94(sf_draft_guest_address(v57), 0, 1, v30);
     sub_800C6E48(sf_draft_guest_address(v29), sf_draft_guest_address(v57), 2);
     v31 = (unsigned int *)v29;
     v32 = v29 + 2;
-    sub_800C84B4(sf_draft_guest_address(SF_DRAFT_PTR(unsigned int, (*SF_DRAFT_PTR(_DWORD, (a9 + 4)) + 4 * a4))), sf_draft_guest_address(v31));
+    sub_800C84B4(sf_draft_guest_address(SF_DRAFT_PTR(unsigned int, (*SF_DRAFT_PTR(_DWORD, (a9 + 4)) + 4u * (uint32)a4))), sf_draft_guest_address(v31));
     result = 4;
     if (a3 != 4)
     {
@@ -640,36 +639,36 @@ uint32 sub_800C9140(sint32 a1, sint32 a2, sint32 a3, sint32 a4, sint32 a9, sint8
         }
         LOBYTE(v40) = *SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600)) + 24));
     LABEL_13:
-        HIBYTE(v58) = 3;
-        v63 = -208;
-        v64 = -136;
-        v65 = 416;
-        v66 = 272;
-        v62 = 98;
+        HIBYTE(tile.fields.tag) = 3;
+        tile.fields.x = -208;
+        tile.fields.y = -136;
+        tile.fields.width = 416;
+        tile.fields.height = 272;
+        tile.fields.command = 98;
         if (v14)
-            v59 = 0;
+            tile.fields.red = 0;
         else
-            v59 = *SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600)) + 24));
+            tile.fields.red = *SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600)) + 24));
         if (v14)
-            v60 = v40;
+            tile.fields.green = v40;
         else
-            v60 = *SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600)) + 25));
+            tile.fields.green = *SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600)) + 25));
         if (v14)
-            v61 = 0;
+            tile.fields.blue = 0;
         else
-            v61 = *SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600)) + 26));
-        sub_800C6E48(sf_draft_guest_address(v32), sf_draft_guest_address(&v58), 4);
+            tile.fields.blue = *SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600)) + 26));
+        sub_800C6E48(sf_draft_guest_address(v32), sf_draft_guest_address(tile.words), 4);
         v41 = (unsigned int *)v32;
         v42 = v32 + 4;
-        sub_800C84B4(sf_draft_guest_address(SF_DRAFT_PTR(unsigned int, (*SF_DRAFT_PTR(_DWORD, (a9 + 4)) + 4 * a4))), sf_draft_guest_address(v41));
+        sub_800C84B4(sf_draft_guest_address(SF_DRAFT_PTR(unsigned int, (*SF_DRAFT_PTR(_DWORD, (a9 + 4)) + 4u * (uint32)a4))), sf_draft_guest_address(v41));
         v44 = sub_800E7F14(2, *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3600)) + 20)), 0, 0);
         sub_800E5ED4(sf_draft_guest_address(v67), 0, 1, v44, 0);
         sub_800C6E48(sf_draft_guest_address(v42), sf_draft_guest_address(v67), 3);
         v45 = (unsigned int *)v42;
         v32 = v42 + 3;
-        result = sub_800C84B4(sf_draft_guest_address(SF_DRAFT_PTR(unsigned int, (*SF_DRAFT_PTR(_DWORD, (a9 + 4)) + 4 * a4))), sf_draft_guest_address(v45));
+        result = sub_800C84B4(sf_draft_guest_address(SF_DRAFT_PTR(unsigned int, (*SF_DRAFT_PTR(_DWORD, (a9 + 4)) + 4u * (uint32)a4))), sf_draft_guest_address(v45));
     }
-    (*SF_DRAFT_PTR(uint32, 0x8012C8A0u)) = (int)v32;
+    (*SF_DRAFT_PTR(uint32, 0x8012C8A0u)) = sf_draft_guest_address(v32);
     return result;
 }
 
@@ -980,8 +979,10 @@ sint32 sub_800830AC(uint32 a1)
 sint32 sub_8008836C(sint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9)
 {
     uint32 entity = (uint32)a1, node, body, transform, polygon, vertex;
-    sint32 point[4], packet[21], count, i, limit, height, difference;
-    uint8 candidate, hit;
+    sint32 point[4], *packet, count, i, limit, height, difference;
+    size_t packet_words;
+    uint8 *polygon_flag, *polygon_hit;
+    uint8 candidate;
     FUNCTION_MARKER(0x8008836Cu, "SCUS_942.40");
     node = r_u32(r_u32(entity + 8u) + 40u);
     body = r_u32(entity + 12u);
@@ -1040,35 +1041,43 @@ sint32 sub_8008836C(sint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9)
             if (candidate)
             {
                 count = (sint32)r_u32(polygon);
-                /* TODO More than five vertices overlaps original helper output locals */
-                if (count > 5)
+                packet_words = count > 5 ? 1u + 4u * (size_t)(uint32)count : 25u;
+                if (packet_words < (size_t)(uint32)(count > 0 ? count : 0) || packet_words > (size_t)-1 / sizeof(*packet))
                 {
-                    fprintf(stderr, "TODO 8008836C: Polygon count overlaps original local outputs\n");
+                    fprintf(stderr, "Missing native polygon storage for 8008836C: count=%d\n", count);
                     abort();
                 }
+                packet = malloc(packet_words * sizeof(*packet));
+                if (!packet)
+                {
+                    fprintf(stderr, "Missing native polygon storage for 8008836C: count=%d\n", count);
+                    abort();
+                }
+                polygon_flag = (uint8 *)packet + 88u;
+                polygon_hit = (uint8 *)packet + 89u;
+                *polygon_flag = candidate;
                 packet[0] = count;
                 for (i = 0; i < count; ++i)
                 {
                     vertex = r_u32(polygon + 20u + 4u * (uint32)i);
-                    packet[1 + 4 * i] = r_s16(vertex);
+                    packet[1u + 4u * (uint32)i] = r_s16(vertex);
                     vertex = r_u32(polygon + 20u + 4u * (uint32)i);
-                    packet[2 + 4 * i] = r_s16(vertex + 2u);
+                    packet[2u + 4u * (uint32)i] = r_s16(vertex + 2u);
                     vertex = r_u32(polygon + 20u + 4u * (uint32)i);
-                    packet[3 + 4 * i] = r_s16(vertex + 4u);
+                    packet[3u + 4u * (uint32)i] = r_s16(vertex + 4u);
                 }
-                /* Helpers use XYZ only; vertex padding remains untouched */
-                sub_80088290(sf_draft_guest_address(point), sf_draft_guest_address(packet), sf_draft_guest_address(&candidate));
-                if (candidate)
+                sub_80088290(sf_draft_guest_address(point), sf_draft_guest_address(packet), sf_draft_guest_address(polygon_flag));
+                if (*polygon_flag)
                 {
-                    /* TODO Height interpolation requires three populated vertices */
                     if (count < 3)
                     {
-                        fprintf(stderr, "TODO 8008836C: Fewer than three populated vertices\n");
-                        abort();
+                        /* TODO Bind missing XYZ used by the height interpolation helper */
+                        sf_native_polygon_missing_vertices(entity, polygon, count, packet);
                     }
-                    sub_800E1E64(sf_draft_guest_address(point), sf_draft_guest_address(packet), sf_draft_guest_address(&hit), sf_draft_guest_address(&height));
-                    if (hit)
+                    sub_800E1E64(sf_draft_guest_address(point), sf_draft_guest_address(packet), sf_draft_guest_address(polygon_hit), sf_draft_guest_address(packet + 23u));
+                    if (*polygon_hit)
                     {
+                        height = packet[23];
                         difference = (sint32)((uint32)point[1] - (uint32)height);
                         if (difference >= -63 && difference < *SF_DRAFT_PTR(sint32, a9))
                         {
@@ -1080,6 +1089,7 @@ sint32 sub_8008836C(sint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9)
                         }
                     }
                 }
+                free(packet);
             }
         }
         node = r_u32(node + 4u);
@@ -1123,49 +1133,47 @@ BOOL sub_8003E2D4(uint32 a1)
     __int16 v30;
     sint32 result;
     _DWORD *v32;
-    int v33;
-    int v34;
-    int v35;
+    sint32 compass_vector[3];
     int v36;
     int v37;
-    v33 = *SF_DRAFT_PTR(__int16, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)) + 8)) + 12)) + 4));
-    v34 = *SF_DRAFT_PTR(__int16, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)) + 8)) + 12)) + 10));
+    compass_vector[0] = *SF_DRAFT_PTR(__int16, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)) + 8)) + 12)) + 4));
+    compass_vector[1] = *SF_DRAFT_PTR(__int16, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)) + 8)) + 12)) + 10));
     v2 = *SF_DRAFT_PTR(__int16, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)) + 8)) + 12)) + 16));
-    v34 = 0;
-    v35 = v2;
-    sub_800C720C(sf_draft_guest_address(&v33), sf_draft_guest_address(&v33));
-    sub_800EADF4(sf_draft_guest_address(a1_view), sf_draft_guest_address(&v33), sf_draft_guest_address(&v33));
+    compass_vector[1] = 0;
+    compass_vector[2] = v2;
+    sub_800C720C(sf_draft_guest_address(&compass_vector[0]), sf_draft_guest_address(&compass_vector[0]));
+    sub_800EADF4(sf_draft_guest_address(a1_view), sf_draft_guest_address(&compass_vector[0]), sf_draft_guest_address(&compass_vector[0]));
     v3 = 1;
-    if (v33 < 0)
+    if (compass_vector[0] < 0)
         v3 = -1;
     v4 = 1;
-    if (v35 < 0)
+    if (compass_vector[2] < 0)
         v4 = -1;
-    if (24 * v33 < 0)
-        v5 = -((-24 * v33) >> 12);
+    if (24 * compass_vector[0] < 0)
+        v5 = -((-24 * compass_vector[0]) >> 12);
     else
-        v5 = (24 * v33) >> 12;
+        v5 = (24 * compass_vector[0]) >> 12;
     v6 = v5 - v3;
     v7 = v6 >> 3;
     if (v6 < 0)
         v7 = (v6 + 7) >> 3;
-    if (-20 * v35 < 0)
-        v8 = -((20 * v35) >> 12);
+    if (-20 * compass_vector[2] < 0)
+        v8 = -((20 * compass_vector[2]) >> 12);
     else
-        v8 = (-20 * v35) >> 12;
+        v8 = (-20 * compass_vector[2]) >> 12;
     v9 = v8 - v4;
     v10 = v9 >> 3;
     if (v9 < 0)
         v10 = (v9 + 7) >> 3;
-    if (20 * v33 < 0)
-        v11 = -((-20 * v33) >> 12);
+    if (20 * compass_vector[0] < 0)
+        v11 = -((-20 * compass_vector[0]) >> 12);
     else
-        v11 = (20 * v33) >> 12;
+        v11 = (20 * compass_vector[0]) >> 12;
     v12 = (v11 - v3) / 6;
-    if (-24 * v35 < 0)
-        v13 = -((24 * v35) >> 12);
+    if (-24 * compass_vector[2] < 0)
+        v13 = -((24 * compass_vector[2]) >> 12);
     else
-        v13 = (-24 * v35) >> 12;
+        v13 = (-24 * compass_vector[2]) >> 12;
     v14 = v13 - v4;
     v37 = 5308263;
     HIWORD(v36) = v10 + 80;
@@ -1174,16 +1182,16 @@ BOOL sub_8003E2D4(uint32 a1)
     LOWORD(v36) = v14 / 6 - v7 - 153;
     HIWORD(v36) = -(__int16)v12 - v10 + 80;
     v16 = v36;
-    LOWORD(v36) = (__int16)v14 / -6 - v7 - 153;
+    LOWORD(v36) = -(v14 / 6) - v7 - 153;
     HIWORD(v36) = v12 - v10 + 80;
     (*SF_DRAFT_PTR(uint32, 0x8011B328u)) = v15;
     (*SF_DRAFT_PTR(uint32, 0x8011B330u)) = v16;
     (*SF_DRAFT_PTR(uint32, 0x8011B338u)) = v36;
     v17 = a1_view[2];
-    v33 = v17;
-    v34 = a1_view[5];
+    compass_vector[0] = v17;
+    compass_vector[1] = a1_view[5];
     v18 = a1_view[8];
-    v35 = v18;
+    compass_vector[2] = v18;
     v19 = sub_800EC124(v18, v17) + 256;
     v20 = 8 * (v19 + (v19 < 0 ? 0x1000 : 0));
     if (v20 < 0)
@@ -1191,26 +1199,26 @@ BOOL sub_8003E2D4(uint32 a1)
     else
         v21 = v20 >> 12;
     v22 = &SF_DRAFT_PTR(uint32, 0x8010C2E4u)[4 * v21];
-    v23 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x8011BB8Cu)));
+    v23 = SF_DRAFT_PTR(int, 0x8011BB8Cu);
     v24 = 0;
-    v25 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x8011BBA8u)));
+    v25 = SF_DRAFT_PTR(int, 0x8011BBA8u);
     v26 = (__int16 *)v22 + 3;
     do
     {
         if (!*(_WORD *)v22)
             break;
-        *(v25 - 3) = *(uint16 *)v22 | ((uint16) * (v26 - 2) << 16);
+        *(v25 - 3) = *(uint16 *)v22 | ((uint32)(uint16) * (v26 - 2) << 16);
         ++v24;
-        *(v25 - 2) = (uint16)(*(_WORD *)v22 + *(v26 - 1)) | ((uint16) * (v26 - 2) << 16);
+        *(v25 - 2) = (uint16)(*(_WORD *)v22 + *(v26 - 1)) | ((uint32)(uint16) * (v26 - 2) << 16);
         v23 += 9;
-        *(v25 - 1) = *(uint16 *)v22 | ((*(v26 - 2) + *v26) << 16);
+        *(v25 - 1) = *(uint16 *)v22 | ((uint32)(*(v26 - 2) + *v26) << 16);
         v27 = *(v26 - 1);
         v28 = *(v26 - 2);
         v29 = *v26;
         v26 += 4;
         v30 = *(_WORD *)v22;
         v22 += 2;
-        *v25 = (uint16)(v30 + v27) | ((v28 + v29) << 16);
+        *v25 = (uint16)(v30 + v27) | ((uint32)(v28 + v29) << 16);
         v25 += 9;
     } while (v24 < 2);
     result = v24 < 2;

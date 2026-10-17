@@ -276,30 +276,27 @@ sint32 sub_80073B78(uint32 a1, uint32 a2)
 sint32 sub_800DA474(uint32 a1, uint32 a2)
 {
     FUNCTION_MARKER(0x800DA474u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
+    /* Unverified native draft with contiguous inverse translation */
     _DWORD *a1_view = SF_DRAFT_PTR(_DWORD, a1);
     _DWORD *a2_view = SF_DRAFT_PTR(_DWORD, a2);
-    int v4;
-    int result;
-    int v6;
-    int v7;
-    int v8;
+    uint32 translation[3];
+    uint32 token;
     sub_800EBBC4(sf_draft_guest_address(a1_view), sf_draft_guest_address(a2_view));
     a2_view[5] = a1_view[5];
     a2_view[6] = a1_view[6];
     a2_view[7] = a1_view[7];
-    v6 = a1_view[5];
-    v7 = a1_view[6];
-    v4 = a1_view[7];
-    v6 = -v6;
-    v7 = -v7;
-    v8 = -v4;
-    sub_800EADF4(sf_draft_guest_address(a2_view), sf_draft_guest_address(&v6), sf_draft_guest_address(&v6));
-    a2_view[5] = v6;
-    a2_view[6] = v7;
-    result = 0;
-    a2_view[7] = v8;
-    return result;
+    translation[0] = a1_view[5];
+    translation[1] = a1_view[6];
+    translation[2] = a1_view[7];
+    translation[0] = 0u - translation[0];
+    translation[1] = 0u - translation[1];
+    translation[2] = 0u - translation[2];
+    token = sf_draft_guest_address(translation);
+    sub_800EADF4(sf_draft_guest_address(a2_view), token, token);
+    a2_view[5] = translation[0];
+    a2_view[6] = translation[1];
+    a2_view[7] = translation[2];
+    return 0;
 }
 
 sint32 sub_8006D610(sint32 a1)
@@ -614,7 +611,7 @@ sint32 sub_800CFDB0(sint32 a1, sint32 a2)
     v3 = SF_DRAFT_PTR(int, *SF_DRAFT_PTR(uint32, (a1 + 16)));
     v4 = 528482496;
     if (a2 == (*SF_DRAFT_PTR(uint32, 0x8012D734u)))
-        v3 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x8011650Cu)));
+        v3 = SF_DRAFT_PTR(int, 0x8011650Cu);
     if (!v3)
         goto LABEL_11;
     result = *v3;
@@ -687,11 +684,7 @@ uint32 sub_800DE6E0(uint32 head, uint32 node)
     uint32 free_head;
     uint32 result;
     if (!node)
-    {
-        /* TODO This path returns incoming v0, not a defined native result */
-        fprintf(stderr, "Unresolved native return at DE6E0 with null node\n");
-        abort();
-    }
+        return sf_native_list_release_noop_result(head);
     if (!r_u32(head))
         return 0;
     if ((node >> 24) != 0x80u)
@@ -1583,34 +1576,22 @@ sint32 sub_8006E0D8(sint32 a1, sint32 a2, sint32 a3, sint32 a4, sint32 a9, sint3
 
 uint32 sub_800DE504(void)
 {
+    uint32 offset = 0u;
+    uint32 previous = 0x80122A7Cu;
+    uint32 next = 0x80122A94u;
     FUNCTION_MARKER(0x800DE504u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-    int v1;
-    int *v2;
-    int *v3;
-    int *result;
-    *SF_DRAFT_PTR(_WORD, (SF_DRAFT_GP + 2452)) = 0;
-    v1 = 0;
-    v2 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x80122A7Cu)));
-    v3 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x80122A94u)));
+    w_u16(SF_DRAFT_GP + 0x994u, 0u);
     do
     {
-        if (v1 >= 2547)
-            SF_DRAFT_PTR(uint32, 0x80122A90u)[v1] = 0;
-        else
-            SF_DRAFT_PTR(uint32, 0x80122A90u)[v1] = (int)v3;
-        if (v1 * 4)
-            SF_DRAFT_PTR(uint32, 0x80122A8Cu)[v1] = (int)v2;
-        else
-            SF_DRAFT_PTR(uint32, 0x80122A8Cu)[0] = 0;
-        SF_DRAFT_PTR(uint32, 0x80122A88u)[v1] = 0;
-        v1 += 3;
-        v2 += 3;
-        v3 += 3;
-    } while (v1 < 2550);
-    result = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x80122A88u)));
-    *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 2448)) = (*SF_DRAFT_PTR(uint32, 0x80122A88u));
-    return sf_draft_guest_address(result);
+        w_u32(0x80122A90u + offset, offset < 0x27CCu ? next : 0u);
+        w_u32(0x80122A8Cu + offset, offset != 0u ? previous : 0u);
+        w_u32(0x80122A88u + offset, 0u);
+        offset += 12u;
+        previous += 12u;
+        next += 12u;
+    } while (offset < 0x27D8u);
+    w_u32(SF_DRAFT_GP + 0x990u, 0x80122A88u);
+    return 0x80122A88u;
 }
 
 sint32 sub_80020100(uint8 a1, sint32 a2)

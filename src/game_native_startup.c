@@ -736,14 +736,15 @@ sint32 sub_800E52AC(uint32 rectangle, sint32 pixels)
 
 sint32 sub_800E5ED4(sint32 packet, sint32 dfe, sint32 dtd, uint16 page, sint32 window)
 {
+    uint8 *bytes = SF_DRAFT_PTR(uint8, packet);
     uint32 texture = 0u;
     uint32 address = (uint32)window;
     uint32 mode = 0xE1000000u | (dtd ? 0x200u : 0u) | (dfe ? 0x400u : 0u) | ((uint32)page & 0x9FFu);
-    w_u8((uint32)packet + 3u, 2u);
-    w_u32((uint32)packet + 4u, mode);
+    bytes[3] = 2u;
+    xport_store_le32(bytes + 4u, mode);
     if (address)
         texture = 0xE2000000u | ((uint32)(r_u8(address + 2u) >> 3) << 15) | ((uint32)(r_u8(address) >> 3) << 10) | (((0u - (uint32)(sint32)r_s16(address + 6u)) & 255u) >> 3 << 5) | (((0u - (uint32)(sint32)r_s16(address + 4u)) & 255u) >> 3);
-    w_u32((uint32)packet + 8u, texture);
+    xport_store_le32(bytes + 8u, texture);
     return (sint32)texture;
 }
 

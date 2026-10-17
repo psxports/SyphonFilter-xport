@@ -3,7 +3,7 @@ __declspec(noreturn) void sf_draft_unbound_stack_field(uint32 function, uint32 o
 #include "game_draft.h"
 uint32 sf_draft_call(uint32 target, uint32 argc, const uint32 *args);
 /* TODO Resolve exact missing SDK declarations and adapters */
-extern uint32 sub_8005FBCC();
+extern uint32 sub_8005FBCC(uint32 actor);
 
 /* TODO Integrate guest pointer and missing SDK adapters before use */
 
@@ -104,7 +104,6 @@ sint32 sub_80063B5C(void)
     char v84;
     int v86;
     char v87;
-    int v88;
     char v95[8];
     int v99[4];
     char v111;
@@ -263,8 +262,7 @@ sint32 sub_80063B5C(void)
                 result_request[10] = 0u;
                 result_request[11] = 0u;
                 result_request[12] = 0u;
-                /* TODO Original camera point fourth word has no reviewed writer */
-                camera_vector[3] = (sf_draft_unbound_stack_field(0x80063B5Cu, 0x44u), 0);
+                camera_vector[3] = 0;
                 sub_8003A3C8((sint32)sf_draft_guest_address(result_request));
                 v1 = 1;
                 if (!v111)
@@ -423,8 +421,8 @@ sint32 sub_80063B5C(void)
                 result_request[10] = 0u;
                 result_request[11] = 0u;
                 result_request[12] = 0u;
-                /* TODO Original position fourth word has no reviewed writer */
-                position_vector[3] = (sf_draft_unbound_stack_field(0x80063B5Cu, 0x2Cu), 0);
+                position_vector[3] = 0;
+                relative_vector[3] = 0;
                 sub_8003A7FC((sint32)sf_draft_guest_address(result_request));
                 if (!(uint8)v126[0])
                     v126[0] = (uint8)sub_80063A6C(v5, r_u32(0x80116AB0u));
@@ -468,9 +466,8 @@ sint32 sub_80063B5C(void)
                     result_request[10] = 0u;
                     result_request[11] = 0u;
                     result_request[12] = 0u;
-                    /* TODO Resolve conditionally retained fourth words from earlier queries */
-                    alternate_origin[3] = (sf_draft_unbound_stack_field(0x80063B5Cu, 0x7Cu), 0);
-                    alternate_endpoint[3] = (sf_draft_unbound_stack_field(0x80063B5Cu, 0xA4u), 0);
+                    alternate_origin[3] = 0;
+                    alternate_endpoint[3] = 0;
                     sub_8003A3C8((sint32)sf_draft_guest_address(result_request));
                     v1 = 1;
                     if ((r_u32(r_u32((uint32)v40 + 20u) + 4u) & 8u) == 0u && (uint8)v138 && (r_u8(r_u32((uint32)v40 + 8u) + 8u) & 0x40u) != 0u && sub_8001C950() != 11)
@@ -592,7 +589,7 @@ sint32 sub_80063B5C(void)
             LABEL_139:
                 v15 = 0;
             }
-            /* TODO Resolve input point fourth words */
+            /* Point tokens and query outputs use the ordinary native ABI */
             result_request[0] = sf_draft_guest_address(&position_vector[0]);
             result_request[4] = sf_draft_guest_address(&relative_vector[0]);
             result_request[6] = 6400u;
@@ -605,8 +602,8 @@ sint32 sub_80063B5C(void)
             result_request[10] = 0u;
             result_request[12] = sf_draft_guest_address(auxiliary_result);
             /* The wrapper writes word1 and both consumers ignore word5 */
-            /* TODO Original position fourth word has no reviewed writer */
-            position_vector[3] = (sf_draft_unbound_stack_field(0x80063B5Cu, 0x2Cu), 0);
+            position_vector[3] = 0;
+            relative_vector[3] = 0;
             sub_8003A7FC((sint32)sf_draft_guest_address(result_request));
             v62 = 0;
             if (!r_u32(0x80116B74u))
@@ -799,7 +796,6 @@ sint32 sub_80063B5C(void)
 LABEL_201:
     if (v5 >= 0)
     {
-        (*SF_DRAFT_PTR(uint32, 0x1F800000)) = sf_draft_guest_address(&v88);
         sub_80062BC0(v5);
         v86 = r_u8(0x80116961u);
         v10 = v86 == 0;
@@ -811,18 +807,16 @@ LABEL_201:
 }
 
 // FUNCTION_MARKER 0x8001B584u 0x8001b584
-/* TODO Original unwritten request words remain explicit native draft carriers */
+/* Camera requests use native input adapters for words without a producer */
 sint32 sub_8001B584(sint32 a1, sint32 a2, sint8 a3)
 {
-    /* TODO Original position words can be unwritten outside mode12 */
-    sint32 camera_position[4] = {0, 0, 0, 0};
+    sint32 camera_position[4];
+    bool packet_fourth_ready = false;
     sint32 scale_values[4];
     uint32 literal_packet[4], literal_parameters[4], literal_index;
     uint32 entry_index, entry_body, entry_destination, entry_root, entry_vertex;
     uint32 entry_words[4];
     bool scale_y_ready = false;
-    /* TODO Original request fourth words at3C and early7C are unwritten */
-    sint32 unknown_request_word = 0;
     FUNCTION_MARKER(0x8001B584u, "SCUS_942.40");
     int v209;
     int v5;
@@ -1118,9 +1112,10 @@ sint32 sub_8001B584(sint32 a1, sint32 a2, sint8 a3)
             {
                 camera_position[0] = (sint32)r_u32(entry_body + 48u);
             LABEL_33:
-                /* TODO Mode9 has no Y producer; modes6..8 have no Z producer */
-                if (a1 >= 6 && a1 <= 9)
-                    sf_draft_unbound_stack_field(0x8001B584u, a1 == 9 ? 0x44u : 0x48u);
+                if (a1 == 9)
+                    camera_position[1] = (sint32)sf_native_camera_mode_request_input(a1, 2u);
+                camera_position[2] = (sint32)sf_native_camera_mode_request_input(a1, 3u);
+                camera_position[3] = (sint32)sf_native_camera_mode_request_input(a1, 4u);
                 v36 = r_u32(0x80115D84u);
                 v37 = camera_position[1];
                 v38 = camera_position[2];
@@ -1163,9 +1158,8 @@ sint32 sub_8001B584(sint32 a1, sint32 a2, sint8 a3)
                 LABEL_30:
                     camera_position[0] = (sint32)r_u32(entry_body + 48u);
                 LABEL_32:
-                    /* TODO Inactive camera does not initialize the scale Y word */
                     if (!scale_y_ready)
-                        sf_draft_unbound_stack_field(0x8001B584u, 0x54u);
+                        scale_values[1] = (sint32)sf_native_camera_mode_request_input(a1, 5u);
                     camera_position[1] = scale_values[1];
                     goto LABEL_33;
                 }
@@ -1198,6 +1192,7 @@ sint32 sub_8001B584(sint32 a1, sint32 a2, sint8 a3)
             v203 = v45;
             v204 = v46;
             v205 = v47;
+            packet_fourth_ready = true;
             entry_root += (uint32)v5;
             w_u8(0x8011921Au, r_u8(entry_root + 56u));
             v48 = r_u32(entry_root + 12u);
@@ -1237,7 +1232,7 @@ sint32 sub_8001B584(sint32 a1, sint32 a2, sint8 a3)
                     v64 = r_u32(0x80115D84u);
                     v65 = v207;
                     v66 = v208;
-                    v67 = unknown_request_word;
+                    v67 = (sint32)sf_native_camera_mode_request_input(a1, 1u);
                     w_u32(v64 + 3376u, (uint32)(v206));
                     w_u32(v64 + 3380u, (uint32)(v65));
                     w_u32(v64 + 3384u, (uint32)(v66));
@@ -1282,7 +1277,7 @@ sint32 sub_8001B584(sint32 a1, sint32 a2, sint8 a3)
                 v54 = r_u32(0x80115D84u);
                 v55 = v207;
                 v56 = v208;
-                v57 = unknown_request_word;
+                v57 = (sint32)sf_native_camera_mode_request_input(a1, 1u);
                 w_u32(v54 + 3376u, (uint32)(v206));
                 w_u32(v54 + 3380u, (uint32)(v55));
                 w_u32(v54 + 3384u, (uint32)(v56));
@@ -1335,7 +1330,7 @@ sint32 sub_8001B584(sint32 a1, sint32 a2, sint8 a3)
             w_u32(v75 + 3356u, (uint32)(v191));
             w_u32(v75 + 3360u, (uint32)(v192));
             w_u32(v75 + 3364u, (uint32)(-1));
-            w_u32(v75 + 3368u, (uint32)(unknown_request_word));
+            /* The mode-5 setter consumes only XYZ; keep the unused padding word */
             v76 = r_u32(0x80115D84u);
             w_u32(v76 + 3376u, (uint32)(1));
             w_u32(v76 + 3380u, (uint32)(1));
@@ -1490,6 +1485,7 @@ sint32 sub_8001B584(sint32 a1, sint32 a2, sint8 a3)
                 v203 = v126;
                 v204 = v127;
                 v205 = v128;
+                packet_fourth_ready = true;
                 if (v117)
                 {
                     if (v202 > 0)
@@ -1546,6 +1542,11 @@ sint32 sub_8001B584(sint32 a1, sint32 a2, sint8 a3)
             v204 = v210;
             v141 = v210;
             v142 = v210;
+            if (!packet_fourth_ready)
+            {
+                v205 = (sint32)sf_native_camera_mode_request_input(a1, 6u);
+                packet_fourth_ready = true;
+            }
             v143 = v205;
             w_u32(v140 + 3356u, (uint32)(v210));
             w_u32(v140 + 3360u, (uint32)(v141));

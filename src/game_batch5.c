@@ -912,7 +912,7 @@ sint32 sub_800959EC(uint32 a1, uint32 a2, uint32 a3, uint32 a4)
     int v58;
     int v59;
     sint32 normalized_direction[4];
-    sint32 collision_record[24];
+    sint32 collision_record[32];
     sint32 bounds_output[8];
     int v61;
     int v62;

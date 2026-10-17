@@ -266,6 +266,11 @@ uint32 sub_800F0A54(uint32 *payload, uint32 *header)
     uint32 status;
     FUNCTION_MARKER(0x800F0A54u, "SCUS_942.40");
     /* TODO Original end-zero rewind clearing differs from the canonical owner */
+    /* Guest polling leaves interrupts live while native C owns the CPU */
+    {
+        extern void sf_native_video_poll(void);
+        sf_native_video_poll();
+    }
     status = StGetNext(&native_payload, &native_header);
     if (!status)
     {

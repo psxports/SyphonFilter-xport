@@ -36,11 +36,12 @@ sint32 sub_80022994(sint32 entity)
 sint32 sub_800229F0(sint32 entity, sint32 index, uint32 output)
 {
     uint32 handle, path = 0u;
-    uint32 offset = (uint32)index << 3;
+    uint32 offset;
     sint32 value;
     FUNCTION_MARKER(0x800229F0u, "SCUS_942.40");
     if ((uint8)sub_80017140(r_s16((uint32)entity + 2u), sf_draft_guest_address(&handle), sf_draft_guest_address(&path)) != 1u)
         sub_800DDC34(1, 0, 0x8001026Cu, 329);
+    offset = (uint32)index << 3;
     value = r_s16(r_u32(path + 4u) + offset);
     sf_character_event_write(output, (uint32)value, 4u);
     value = r_s16(r_u32(path + 4u) + offset + 2u);
@@ -425,18 +426,24 @@ void sub_8008FD64(uint32 event_address)
     table = r_u32(0x80115CCCu);
     entity = r_u32(table + 76u * owner + 52u);
     identity = r_s16(entity + 2u);
-    type = identity == 666 ? 666 : r_s16(r_u32(0x80116B98u) + 20u * r_u32(table + 76u * (uint32)identity));
+    type = 666;
+    if (identity != 666)
+    {
+        value = r_u32(table + 76u * (uint32)identity);
+        other = r_u32(0x80116B98u);
+        type = r_s16(other + 20u * value);
+    }
     kind = sf_character_event_read(event_address, 2u);
     switch (kind)
     {
         case 2:
-            sf_draft_call(0x8014F444u, 2u, (uint32[]){entity, (uint32)type});
+            sub_8014F444(entity, type);
             return;
         case 5:
-            sf_draft_call(0x80073DD8u, 1u, &entity);
+            sub_80073DD8((sint32)entity);
             return;
         case 6:
-            sf_draft_call(0x80073D88u, 5u, (uint32[]){entity, 1u, 0u, 1u, 1u});
+            sub_80073D88((sint32)entity, 1, 0, 1, 1);
             return;
         case 10:
             if (r_u32(entity + 12u) != 0u && r_s16(r_u32(r_u32(0x80116B9Cu) + 24u) + 8u) > 0)
@@ -446,13 +453,13 @@ void sub_8008FD64(uint32 event_address)
             value = sf_draft_call(0x80022B6Cu, 5u, (uint32[]){entity, r_u32(0x80116B9Cu), 0u, 1u, 1u});
             if ((value & 0xFFu) != 0u)
             {
-                sf_draft_call(0x8008C358u, 2u, (uint32[]){(uint32)r_s16(entity + 2u), 2u});
+                sub_8008C358(r_s16(entity + 2u), 2);
                 sub_80015364(35u, 3u, r_s16(entity + 2u), (sint32)r_u32(0x80116AB0u), 0, 0, 0, 0);
             }
             return;
         case 19:
             sub_80015364(25u, 3u, r_s16(entity + 2u), (sint32)r_u32(0x80116AB0u), 0, 0, 0, 0);
-            sf_draft_call(0x8008C464u, 1u, (uint32[]){(uint32)r_s16(entity + 2u)});
+            sub_8008C464(r_s16(entity + 2u));
             return;
         case 20:
             if (type == 13)
@@ -547,7 +554,7 @@ void sub_8008FD64(uint32 event_address)
             if (value >= r_u32(0x80116A88u))
             {
                 if (type == 13)
-                    sf_draft_call(0x8006C620u, 3u, (uint32[]){136u, 0u, 1u});
+                    sub_8006C620(136, 0, 1);
                 sub_80015364(37u, 5u, r_s16(entity + 2u), (sint32)r_u32(0x80116AB0u), 0, 0, 0, 0);
                 w_u8(entity, r_u8(entity) | 2u);
             }
@@ -604,38 +611,44 @@ void sub_8002EB38(uint32 event_address)
     uint32 position[3], other_position[4], effect_position[3], distance, replacement, parent;
     sint32 identity, type, parent_identity;
     sint16 left, right;
-    uint8 dispose[8];
+    uint8 dispose[1];
     int finished, in_range;
     FUNCTION_MARKER(0x8002EB38u, "SCUS_942.40");
     owner = sf_character_event_read(event_address + 8u, 4u);
     table = r_u32(0x80115CCCu);
     entity = r_u32(table + 76u * owner + 52u);
     identity = r_s16(entity + 2u);
-    type_word = identity == 666 ? 666u : r_u16(r_u32(0x80116B98u) + 20u * r_u32(table + 76u * (uint32)identity));
+    type_word = 666u;
+    if (identity != 666)
+    {
+        state = r_u32(table + 76u * (uint32)identity);
+        model = r_u32(0x80116B98u);
+        type_word = r_u16(model + 20u * state);
+    }
     type = (sint16)type_word;
     kind = sf_character_event_read(event_address, 2u);
     switch (kind)
     {
         case 2:
-            sf_draft_call(0x80150C64u, 2u, (uint32[]){entity, (uint32)type});
+            sub_80150C64(entity, type);
             return;
         case 5:
             w_u8(entity, r_u8(entity) & 0xBFu);
             if ((r_u32(entity) & 0x88u) == 0x80u && type == 44)
-                sf_draft_call(0x8002E344u, 1u, &entity);
-            sf_draft_call(0x80073DF8u, 1u, &entity);
-            sf_draft_call(0x80073DD8u, 1u, &entity);
+                sub_8002E344(entity);
+            sub_80073DF8((sint32)entity);
+            sub_80073DD8((sint32)entity);
             return;
         case 6:
             w_u8(entity, r_u8(entity) | 0x40u);
             if ((r_u32(entity) & 0x88u) == 0x80u && type == 44)
             {
-                sf_draft_call(0x8002E230u, 1u, &entity);
+                sub_8002E230(entity);
                 identity = r_s16(entity + 2u);
                 sub_80015364(10u, 4u, identity, identity, 0, 0, 0, 0);
             }
             sub_80073CD8((sint32)entity, 1, 0, 0);
-            sf_draft_call(0x80073D88u, 5u, (uint32[]){entity, 1u, 0u, 1u, type == 44});
+            sub_80073D88((sint32)entity, 1, 0, 1, type == 44);
             return;
         case 10:
             if (r_u32(entity + 12u) == 0u || (r_u8(entity) & 8u) == 0u)
@@ -649,7 +662,7 @@ void sub_8002EB38(uint32 event_address)
                     position[1] = r_u32(r_u32(r_u32(entity + 8u) + 12u) + 24u);
                     position[2] = r_u32(r_u32(r_u32(entity + 8u) + 12u) + 28u);
                     position[1] = 0u - position[1];
-                    sf_draft_call(0x8004F6DCu, 5u, (uint32[]){0xFFFFFFFFu, sf_draft_guest_address(position), 0x8010B780u, 2048u, 0u});
+                    sub_8004F6DC(-1, sf_draft_guest_address(position), (sint32)0x8010B780u, 2048, 0);
                 }
                 state = r_u32(entity + 12u);
                 other_position[0] = r_u32(state + 32u);
@@ -662,8 +675,8 @@ void sub_8002EB38(uint32 event_address)
                     effect_position[1] = r_u32(r_u32(r_u32(entity + 8u) + 12u) + 24u);
                     effect_position[2] = r_u32(r_u32(r_u32(entity + 8u) + 12u) + 28u);
                     effect_position[1] = 0u - effect_position[1];
-                    sf_draft_call(0x8004F6DCu, 5u, (uint32[]){0xFFFFFFFFu, sf_draft_guest_address(effect_position), 0x8010B780u, 4096u, 0u});
-                    sf_draft_call(0x80048A70u, 1u, &entity);
+                    sub_8004F6DC(-1, sf_draft_guest_address(effect_position), (sint32)0x8010B780u, 4096, 0);
+                    sub_80048A70((sint32)entity);
                     secondary_flags = r_u8(entity + 35u);
                     flags = r_u8(entity);
                     w_u8(entity + 35u, secondary_flags | 2u);
@@ -678,7 +691,7 @@ void sub_8002EB38(uint32 event_address)
                 position[2] = r_u32(r_u32(r_u32(entity + 8u) + 12u) + 28u);
                 position[1] = 0u - position[1];
                 if ((r_u32(0x80116A88u) & 3u) == (r_u16(entity + 2u) & 3u))
-                    sf_draft_call(0x8004F6DCu, 5u, (uint32[]){0xFFFFFFFFu, sf_draft_guest_address(position), 0x8010B780u, 4096u, 0u});
+                    sub_8004F6DC(-1, sf_draft_guest_address(position), (sint32)0x8010B780u, 4096, 0);
                 state = r_u32(entity + 12u);
                 if ((r_u32(state + 404u) & 4u) != 0u)
                 {
@@ -694,7 +707,7 @@ void sub_8002EB38(uint32 event_address)
                     other_position[1] = r_u32(state + 4u);
                     other_position[2] = r_u32(state + 8u);
                     other_position[3] = r_u32(state + 12u);
-                    sf_draft_call(0x800E02DCu, 3u, (uint32[]){sf_draft_guest_address(position), sf_draft_guest_address(other_position), sf_draft_guest_address(&distance)});
+                    sub_800E02DC(sf_draft_guest_address(position), sf_draft_guest_address(other_position), sf_draft_guest_address(&distance));
                     if (distance < 256u && r_s16(r_u32(r_u32(0x80116B9Cu) + 24u) + 8u) > 0 && r_u8(0x801169C0u) == 0u)
                         sub_80015364(13u, 4u, 666, (sint32)r_u32(0x80116AB0u), 0, 0, 0, 0);
                 }
@@ -706,7 +719,7 @@ void sub_8002EB38(uint32 event_address)
                 }
                 if (in_range)
                 {
-                    replacement = sf_draft_call(0x8002A634u, 2u, (uint32[]){(uint32)r_s16(entity + 2u), 56u});
+                    replacement = (uint32)sub_8002A634(r_s16(entity + 2u), 56);
                     flags = r_u8(entity);
                     secondary_flags = r_u8(entity + 32u);
                     w_u8(entity, flags & 0xF7u);
@@ -721,16 +734,16 @@ void sub_8002EB38(uint32 event_address)
                         parent = r_u32(table + 76u * (uint32)parent_identity + 52u);
                         w_u8(parent + 32u, r_u8(parent + 32u) | 0x80u);
                     }
-                    sf_draft_call(0x80048A70u, 1u, &entity);
+                    sub_80048A70((sint32)entity);
                     w_u8(entity, r_u8(entity) & 0xF7u);
-                    sf_draft_call(0x8002E230u, 1u, &entity);
-                    sf_draft_call(0x8002EAF8u, 1u, &entity);
+                    sub_8002E230(entity);
+                    sub_8002EAF8(entity);
                     parent_identity = r_s16(replacement + 2u);
                     identity = r_s16(entity + 2u);
                     if (parent_identity != identity)
-                        sf_draft_call(0x8002EAF8u, 1u, &replacement);
+                        sub_8002EAF8(replacement);
                     if (parent != 0u)
-                        sf_draft_call(0x8002EAF8u, 1u, &parent);
+                        sub_8002EAF8(parent);
                     finished = 1;
                 }
             }
@@ -762,7 +775,7 @@ void sub_8002EB38(uint32 event_address)
             }
             else if (type == 33 || type == 61 || type_word - 102u < 2u)
             {
-                /* TODO Review the remaining dispose bytes if the callee reads them */
+                /* The dependency writes only the one-byte dispose flag */
                 sf_draft_call(0x8002DEB8u, 4u, (uint32[]){entity, (uint32)type, sf_character_event_read(event_address + 4u, 4u), sf_draft_guest_address(dispose)});
             }
             else if (type == 44 || type == 56)
@@ -838,8 +851,8 @@ void sub_8002AFF0(uint32 event_address)
             w_u8(entity, r_u8(entity) & 0xBFu);
             if (type == 48 || type == 37 || type == 39 || type == 90)
             {
-                sf_draft_call(0x80050078u, 1u, (uint32[]){(uint32)r_s16(entity + 2u)});
-                sf_draft_call(0x8002AFB4u, 1u, &entity);
+                sub_80050078(r_s16(entity + 2u));
+                sub_8002AFB4((sint32)entity);
             }
             return;
         case 6:
@@ -863,8 +876,8 @@ void sub_8002AFF0(uint32 event_address)
             }
             else
                 return;
-            sf_draft_call(0x8004FD20u, 4u, (uint32[]){(uint32)r_s16(entity + 2u), sf_draft_guest_address(position), magnitude, mode});
-            sf_draft_call(0x8002AF78u, 1u, &entity);
+            sub_8004FD20(r_s16(entity + 2u), sf_draft_guest_address(position), (sint32)magnitude, (sint32)mode);
+            sub_8002AF78((sint32)entity);
             return;
         case 26:
             if (r_s16(r_u32(r_u32(0x80116B9Cu) + 24u) + 8u) > 0 && r_u8(0x801169C0u) == 0u)
@@ -886,19 +899,25 @@ void sub_8002AFF0(uint32 event_address)
 void sub_80090624(uint32 event_address)
 {
     uint32 table, owner, entity, flags, model, callback, other, kind, event_kind;
-    uint32 position[4], player_position[4], index, y, result;
+    uint32 position[3], player_position[4], index, y, result;
     sint32 identity, type;
     FUNCTION_MARKER(0x80090624u, "SCUS_942.40");
     owner = sf_character_event_read(event_address + 8u, 4u);
     table = r_u32(0x80115CCCu);
     entity = r_u32(table + 76u * owner + 52u);
     identity = r_s16(entity + 2u);
-    type = identity == 666 ? 666 : r_s16(r_u32(0x80116B98u) + 20u * r_u32(table + 76u * (uint32)identity));
+    type = 666;
+    if (identity != 666)
+    {
+        result = r_u32(table + 76u * (uint32)identity);
+        other = r_u32(0x80116B98u);
+        type = r_s16(other + 20u * result);
+    }
     kind = sf_character_event_read(event_address, 2u);
     switch (kind)
     {
         case 2:
-            sf_draft_call(0x8014FA84u, 2u, (uint32[]){entity, (uint32)type});
+            sub_8014FA84(entity, type);
             return;
         case 5:
             if (type == 88 && (r_u8(entity) & 0x20u) == 0u)
@@ -971,7 +990,6 @@ void sub_80090624(uint32 event_address)
             y = r_u32(r_u32(r_u32(entity + 8u) + 12u) + 24u);
             position[2] = r_u32(r_u32(r_u32(entity + 8u) + 12u) + 28u);
             position[1] = 0u - y;
-            /* TODO Review the unwritten vector fourth word if the sound consumer uses it */
             sub_8006BC98(1, 20u, 0, sf_draft_guest_address(position));
             if (type == 88)
             {
@@ -1020,9 +1038,11 @@ void sub_80090624(uint32 event_address)
                 }
                 else if (type == 108)
                 {
-                    /* TODO Original SP+34 is read without a preceding write on this path */
-                    fprintf(stderr, "TODO 80090624: Event42/type108 original carried local is unbound\n");
-                    abort();
+                    y = r_u32(entity + 4u);
+                    /* TODO Bind the original unwritten height at restore entry */
+                    result = (uint32)sf_native_restore_height_input(event_address, entity);
+                    if ((sint32)result >= (sint32)y)
+                        w_u8(entity + 35u, (r_u8(entity + 35u) & 0xFBu) | 2u);
                 }
                 else
                     return;
@@ -1031,7 +1051,6 @@ void sub_80090624(uint32 event_address)
                 position[2] = r_u32(r_u32(r_u32(entity + 8u) + 12u) + 28u);
                 position[1] = 0u - y;
                 position[1] = sf_character_event_read(sf_character_event_read(event_address + 12u, 4u), 4u);
-                /* TODO Review the unwritten vector fourth word in DC8AC */
                 sub_800DC8AC(r_u32(r_u32(entity + 8u) + 12u), 0, (sint32)sf_draft_guest_address(position));
             }
             if (type != 88)
@@ -1046,7 +1065,7 @@ void sub_80090624(uint32 event_address)
 
 void sub_8002B38C(uint32 event_address)
 {
-    uint32 table, entity, owner, model, player, node, flags, position[3];
+    uint32 table, entity, owner, model, player, node, flags, position[3], type_index, types;
     uint32 kind, entity_y, player_y;
     sint32 identity, type;
     FUNCTION_MARKER(0x8002B38Cu, "SCUS_942.40");
@@ -1054,7 +1073,14 @@ void sub_8002B38C(uint32 event_address)
     table = r_u32(0x80115CCCu);
     entity = r_u32(table + 76u * owner + 52u);
     identity = r_s16(entity + 2u);
-    type = identity == 666 ? 666 : r_s16(r_u32(0x80116B98u) + 20u * r_u32(table + 76u * (uint32)identity));
+    if (identity == 666)
+        type = 666;
+    else
+    {
+        type_index = r_u32(table + 76u * (uint32)identity);
+        types = r_u32(0x80116B98u);
+        type = r_s16(types + 20u * type_index);
+    }
     kind = sf_entity_event_read(event_address, 2u);
     switch (kind)
     {
@@ -1136,7 +1162,7 @@ void sub_8002B38C(uint32 event_address)
                 position[1] = r_u32(r_u32(r_u32(entity + 8u) + 12u) + 24u);
                 position[2] = r_u32(r_u32(r_u32(entity + 8u) + 12u) + 28u);
                 position[1] = 0u - position[1];
-                /* TODO Missing callee must review the three-word native coordinate input */
+                /* TODO Unrecorded 6AE14 remains a fail-fast link-only dependency */
                 sf_draft_call(0x8006AE14u, 3u, (uint32[]){sf_entity_event_read(event_address + 4u, 4u), sf_draft_guest_address(position), 0u});
             }
             return;

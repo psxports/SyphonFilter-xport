@@ -146,13 +146,13 @@ sint32 sub_8003352C(sint32 a1, uint8 a2)
         v73 = v21;
         v74 = v22;
         v75 = v23;
-        if (((*SF_DRAFT_PTR(unsigned int, (SF_DRAFT_PTR(char, (*SF_DRAFT_PTR(uint32, 0x8010C390u))) + (v11 << 16 >> 11))) >> 3) & 7) == 2)
+        if (((*SF_DRAFT_PTR(unsigned int, (0x8010C390u + (v11 << 16 >> 11))) >> 3) & 7) == 2)
             v4 = sub_80034450((*SF_DRAFT_PTR(__int16, (a1 + 2))), sf_draft_guest_address(&v68), sf_draft_guest_address(&v76), 32000, 2048, sf_draft_guest_address(&v72));
     }
     v24 = v5[47];
     *((_DWORD *)v5 + 52) = (*SF_DRAFT_PTR(uint32, 0x80116A88u));
     if (v24 >= 0)
-        sub_80069CB0((*SF_DRAFT_PTR(__int16, (a1 + 2))), (*SF_DRAFT_PTR(__int16, (a1 + 2))), v24, (*SF_DRAFT_PTR(_WORD, (SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(uint32, 0x8010C398u))) + (v11 << 16 >> 11) + 2)) & 0x3FF), 0x892u);
+        sub_80069CB0((*SF_DRAFT_PTR(__int16, (a1 + 2))), (*SF_DRAFT_PTR(__int16, (a1 + 2))), v24, (*SF_DRAFT_PTR(_WORD, (0x8010C398u + (v11 << 16 >> 11) + 2)) & 0x3FF), 0x892u);
     v25 = *SF_DRAFT_PTR(_DWORD, (76 * *SF_DRAFT_PTR(__int16, (a1 + 2)) + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 48));
     if (v25 >= 0 && *SF_DRAFT_PTR(_BYTE, (a1 + 34)) == 2 && v25 != v5[47] && (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (a1 + 28)) + 32)) & 0x1000000) != 0)
     {
@@ -170,7 +170,7 @@ sint32 sub_8003352C(sint32 a1, uint8 a2)
                 sub_80069CB0((*SF_DRAFT_PTR(__int16, (a1 + 2))), (*SF_DRAFT_PTR(__int16, (a1 + 2))), (__int16)v25, (uint16)SF_DRAFT_PTR(uint32, 0x8010C398u)[8 * (__int16)v11] >> 6, (uint16)hit_flags);
                 return 1;
             }
-            sub_80069CB0((*SF_DRAFT_PTR(__int16, (a1 + 2))), (*SF_DRAFT_PTR(__int16, (a1 + 2))), (__int16)v25, (uint16)*SF_DRAFT_PTR(int, (SF_DRAFT_PTR(char, (*SF_DRAFT_PTR(uint32, 0x8010C398u))) + (v11 << 16 >> 11))) >> 6, 0x892u);
+            sub_80069CB0((*SF_DRAFT_PTR(__int16, (a1 + 2))), (*SF_DRAFT_PTR(__int16, (a1 + 2))), (__int16)v25, (uint16)*SF_DRAFT_PTR(int, (0x8010C398u + (v11 << 16 >> 11))) >> 6, 0x892u);
         }
     }
     v30 = SF_DRAFT_PTR(__int16, *SF_DRAFT_PTR(uint32, (a1 + 20)));
@@ -184,9 +184,9 @@ sint32 sub_8003352C(sint32 a1, uint8 a2)
         sub_800E0364(sf_draft_guest_address(&v65), sf_draft_guest_address(v5 + 58), sf_draft_guest_address(v82));
         v33 = v11 << 16;
         if (v82[0] >= 961)
-            LOWORD(v34) = *SF_DRAFT_PTR(_WORD, (SF_DRAFT_PTR(char, (*SF_DRAFT_PTR(uint32, 0x8010C398u))) + (v33 >> 11) + 2));
+            LOWORD(v34) = *SF_DRAFT_PTR(_WORD, (0x8010C398u + (v33 >> 11) + 2));
         else
-            v34 = *SF_DRAFT_PTR(unsigned int, (SF_DRAFT_PTR(char, (*SF_DRAFT_PTR(uint32, 0x8010C398u))) + (v33 >> 11))) >> 6;
+            v34 = *SF_DRAFT_PTR(unsigned int, (0x8010C398u + (v33 >> 11))) >> 6;
         v35 = v5[46];
         v36 = v34 & 0x3FF;
         if (v35 >= 0)
@@ -315,7 +315,7 @@ sint32 sub_8003352C(sint32 a1, uint8 a2)
                 goto LABEL_83;
             }
             v57 = v5 + 74;
-            v58 = SF_DRAFT_PTR(int, (v5 + 74));
+            v58 = (int *)(v5 + 74);
         }
         sub_80069A40((*SF_DRAFT_PTR(__int16, (a1 + 2))), sf_draft_guest_address(v56), sf_draft_guest_address(v57), sf_draft_guest_address(v58), (sint16)v11);
     LABEL_83:
@@ -516,7 +516,7 @@ sint32 sub_8006090C(sint32 a1, sint32 a2, sint32 a3)
                 v24 = SF_DRAFT_PTR(_DWORD, *SF_DRAFT_PTR(uint32, (*SF_DRAFT_PTR(_DWORD, (v6 + 12)) + 408)));
                 v25 = origin[1];
                 v26 = origin[2];
-                v27 = (sf_draft_unbound_stack_field(0x8006090Cu, 0x2Cu), 0u);
+                v27 = (sint32)sf_native_route_transition_input(v6, 0u, 0u);
                 v24[18] = (uint32)origin[0];
                 v24[19] = v25;
                 v24[20] = v26;
@@ -524,7 +524,7 @@ sint32 sub_8006090C(sint32 a1, sint32 a2, sint32 a3)
                 v28 = SF_DRAFT_PTR(_DWORD, *SF_DRAFT_PTR(uint32, (*SF_DRAFT_PTR(_DWORD, (v6 + 12)) + 408)));
                 v29 = destination[1];
                 v30 = destination[2];
-                v31 = (sf_draft_unbound_stack_field(0x8006090Cu, 0x3Cu), 0u);
+                v31 = (sint32)sf_native_route_transition_input(v6, 0u, 1u);
                 v28[22] = destination[0];
                 v28[23] = v29;
                 v28[24] = v30;
@@ -638,7 +638,7 @@ sint32 sub_8006090C(sint32 a1, sint32 a2, sint32 a3)
                     v57 = SF_DRAFT_PTR(_DWORD, *SF_DRAFT_PTR(uint32, (*SF_DRAFT_PTR(_DWORD, (v6 + 12)) + 408)));
                     v58 = route_origin[1];
                     v59 = route_origin[2];
-                    v60 = (sf_draft_unbound_stack_field(0x8006090Cu, 0x74u), 0u);
+                    v60 = (sint32)sf_native_route_transition_input(v6, 1u, 0u);
                     v57[18] = route_origin[0];
                     v57[19] = v58;
                     v57[20] = v59;
@@ -646,7 +646,7 @@ sint32 sub_8006090C(sint32 a1, sint32 a2, sint32 a3)
                     v61 = SF_DRAFT_PTR(_DWORD, *SF_DRAFT_PTR(uint32, (*SF_DRAFT_PTR(_DWORD, (v6 + 12)) + 408)));
                     v62 = route_target[1];
                     v63 = route_target[2];
-                    v64 = (sf_draft_unbound_stack_field(0x8006090Cu, 0x84u), 0u);
+                    v64 = (sint32)sf_native_route_transition_input(v6, 1u, 1u);
                     v61[22] = route_target[0];
                     v61[23] = v62;
                     v61[24] = v63;
@@ -999,7 +999,9 @@ LABEL_39:
 sint32 sub_8007265C(sint32 a1, sint32 a2, uint32 a3, uint32 a4)
 {
     FUNCTION_MARKER(0x8007265Cu, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
+    /* TODO Unverified native translation; fourth output words remain conditional */
+    uint32 *a3_view = SF_DRAFT_PTR(uint32, a3);
+    uint32 *a4_view = SF_DRAFT_PTR(uint32, a4);
     uint32 v5;
     int v7;
     uint32 v8;
@@ -1088,12 +1090,12 @@ sint32 sub_8007265C(sint32 a1, sint32 a2, uint32 a3, uint32 a4)
     v5 = r_u32(((uint32)a1 + 12u));
     v7 = r_u32((v5 + 260u));
     v8 = r_u32((v5 + 416u));
-    w_u32(a3, (uint32)(0));
-    w_u32(a3 + 4u, (uint32)(0));
-    w_u32(a3 + 8u, (uint32)(0));
-    w_u32(a4, (uint32)(0));
-    w_u32(a4 + 4u, (uint32)(0));
-    w_u32(a4 + 8u, (uint32)(0));
+    a3_view[0] = (uint32)(0);
+    a3_view[1] = (uint32)(0);
+    a3_view[2] = (uint32)(0);
+    a4_view[0] = (uint32)(0);
+    a4_view[1] = (uint32)(0);
+    a4_view[2] = (uint32)(0);
     if (a2 == r_u32((v8 + 36u)))
     {
         v51 = (sint16)r_u16((r_u32((r_u32(((uint32)a1 + 8u)) + 12u)) + 4u));
@@ -1109,19 +1111,19 @@ sint32 sub_8007265C(sint32 a1, sint32 a2, uint32 a3, uint32 a4)
                 v59 = sub_800C6D4C(0, r_u32((v8 + 12u)));
                 v63 = sub_800C6D4C(v54, r_u32((v8 + 12u)));
                 {
-                    output_value = r_u32(a4);
+                    output_value = a4_view[0];
                     operand = (uint32)(v55);
-                    w_u32(a4, output_value + operand);
+                    a4_view[0] = output_value + operand;
                 }
                 {
-                    output_value = r_u32(a4 + 4u);
+                    output_value = a4_view[1];
                     operand = (uint32)(v59);
-                    w_u32(a4 + 4u, output_value + operand);
+                    a4_view[1] = output_value + operand;
                 }
                 {
-                    output_value = r_u32(a4 + 8u);
+                    output_value = a4_view[2];
                     operand = (uint32)(v63);
-                    w_u32(a4 + 8u, output_value + operand);
+                    a4_view[2] = output_value + operand;
                 }
             }
             v11 = r_u32((v8 + 20u));
@@ -1131,25 +1133,25 @@ sint32 sub_8007265C(sint32 a1, sint32 a2, uint32 a3, uint32 a4)
                 v60 = sub_800C6D4C(v52, r_u32((v8 + 20u)));
                 v64 = sub_800C6D4C(v53, r_u32((v8 + 20u)));
                 {
-                    output_value = r_u32(a4);
+                    output_value = a4_view[0];
                     operand = (uint32)(v56);
-                    w_u32(a4, output_value + operand);
+                    a4_view[0] = output_value + operand;
                 }
                 {
-                    output_value = r_u32(a4 + 4u);
+                    output_value = a4_view[1];
                     operand = (uint32)(v60);
-                    w_u32(a4 + 4u, output_value + operand);
+                    a4_view[1] = output_value + operand;
                 }
                 {
-                    output_value = r_u32(a4 + 8u);
+                    output_value = a4_view[2];
                     operand = (uint32)(v64);
-                    w_u32(a4 + 8u, output_value + operand);
+                    a4_view[2] = output_value + operand;
                 }
             }
             {
-                output_value = r_u32(a4 + 4u);
+                output_value = a4_view[1];
                 operand = (uint32)(r_u32((v8 + 16u)));
-                w_u32(a4 + 4u, output_value + operand);
+                a4_view[1] = output_value + operand;
             }
         }
         else
@@ -1158,28 +1160,28 @@ sint32 sub_8007265C(sint32 a1, sint32 a2, uint32 a3, uint32 a4)
             v12 = r_u32((v8 + 16u));
             v13 = r_u32((v8 + 20u));
             v14 = r_u32((v8 + 24u));
-            w_u32(a4, (uint32)(v18));
-            w_u32(a4 + 4u, (uint32)(v12));
-            w_u32(a4 + 8u, (uint32)(v13));
-            w_u32(a4 + 12u, (uint32)(v14));
+            a4_view[0] = (uint32)(v18);
+            a4_view[1] = (uint32)(v12);
+            a4_view[2] = (uint32)(v13);
+            a4_view[3] = (uint32)(v14);
         }
-        v18 = (sint32)r_u32(a4);
-        v15 = (sint32)r_u32(a4 + 4u);
-        v16 = (sint32)r_u32(a4 + 8u);
-        v17 = (sint32)r_u32(a4 + 12u);
-        w_u32(a3, (uint32)(v18));
-        w_u32(a3 + 4u, (uint32)(v15));
-        w_u32(a3 + 8u, (uint32)(v16));
-        w_u32(a3 + 12u, (uint32)(v17));
+        v18 = (sint32)a4_view[0];
+        v15 = (sint32)a4_view[1];
+        v16 = (sint32)a4_view[2];
+        v17 = (sint32)a4_view[3];
+        a3_view[0] = (uint32)(v18);
+        a3_view[1] = (uint32)(v15);
+        a3_view[2] = (uint32)(v16);
+        a3_view[3] = (uint32)(v17);
         if (v7 != 4096 && v7)
         {
-            v18 = sub_800C6D90((sint32)r_u32(a3), v7);
-            v19 = (sint32)r_u32(a3 + 4u);
-            w_u32(a3, (uint32)(v18));
+            v18 = sub_800C6D90((sint32)a3_view[0], v7);
+            v19 = (sint32)a3_view[1];
+            a3_view[0] = (uint32)(v18);
             v20 = sub_800C6D90(v19, v7);
-            v21 = (sint32)r_u32(a3 + 8u);
-            w_u32(a3 + 4u, (uint32)(v20));
-            w_u32(a3 + 8u, (uint32)(sub_800C6D90(v21, v7)));
+            v21 = (sint32)a3_view[2];
+            a3_view[1] = (uint32)(v20);
+            a3_view[2] = (uint32)(sub_800C6D90(v21, v7));
         }
         v73 = r_u8((v8 + 29u)) == 0;
         v74 = r_u8((v8 + 30u)) == 0;
@@ -1206,11 +1208,11 @@ sint32 sub_8007265C(sint32 a1, sint32 a2, uint32 a3, uint32 a4)
                 if (v75)
                 {
                     {
-                        output_value = r_u32(a4);
+                        output_value = a4_view[0];
                         operand = (uint32)(v67);
-                        w_u32(a4, output_value + operand);
+                        a4_view[0] = output_value + operand;
                     }
-                    v23 = (sint32)(r_u32(a4 + 8u) + (uint32)v71);
+                    v23 = (sint32)(a4_view[2] + (uint32)v71);
                     goto LABEL_21;
                 }
                 v24 = sub_800C6D4C(v67, v53);
@@ -1224,36 +1226,36 @@ sint32 sub_8007265C(sint32 a1, sint32 a2, uint32 a3, uint32 a4)
             v61 = v26;
             v65 = sub_800C6D4C(v27, v28);
             {
-                output_value = r_u32(a4);
+                output_value = a4_view[0];
                 operand = (uint32)(v57);
-                w_u32(a4, output_value + operand);
+                a4_view[0] = output_value + operand;
             }
             {
-                output_value = r_u32(a4 + 4u);
+                output_value = a4_view[1];
                 operand = (uint32)(v61);
-                w_u32(a4 + 4u, output_value + operand);
+                a4_view[1] = output_value + operand;
             }
-            v23 = (sint32)(r_u32(a4 + 8u) + (uint32)v65);
+            v23 = (sint32)(a4_view[2] + (uint32)v65);
         LABEL_21:
-            w_u32(a4 + 8u, (uint32)(v23));
+            a4_view[2] = (uint32)(v23);
             if (v74)
             {
-                output_value = r_u32(a4 + 4u);
+                output_value = a4_view[1];
                 operand = (uint32)(v69);
-                w_u32(a4 + 4u, output_value + operand);
+                a4_view[1] = output_value + operand;
             }
             if (v7 != 4096 && v7)
             {
-                v31 = sub_800C6D4C((sint32)r_u32(a4), v7);
-                v32 = (sint32)r_u32(a4 + 4u);
-                w_u32(a4, (uint32)(v31));
+                v31 = sub_800C6D4C((sint32)a4_view[0], v7);
+                v32 = (sint32)a4_view[1];
+                a4_view[0] = (uint32)(v31);
                 v33 = sub_800C6D4C(v32, v7);
-                v34 = (sint32)r_u32(a4 + 8u);
-                w_u32(a4 + 4u, (uint32)(v33));
-                w_u32(a4 + 8u, (uint32)(sub_800C6D4C(v34, v7)));
+                v34 = (sint32)a4_view[2];
+                a4_view[1] = (uint32)(v33);
+                a4_view[2] = (uint32)(sub_800C6D4C(v34, v7));
             }
-            if ((sint32)r_u32(a4 + 4u) <= 0)
-                w_u32(a4 + 4u, (uint32)(0));
+            if ((sint32)a4_view[1] <= 0)
+                a4_view[1] = (uint32)(0);
             v35 = r_u32((v8 + 36u));
             v68 = r_u32(v35 + 92u);
             v70 = r_u32(v35 + 96u);
@@ -1264,21 +1266,21 @@ sint32 sub_8007265C(sint32 a1, sint32 a2, uint32 a3, uint32 a4)
                 if (v75)
                 {
                     {
-                        output_value = r_u32(a3);
+                        output_value = a3_view[0];
                         operand = (uint32)(v68);
-                        w_u32(a3, output_value + operand);
+                        a3_view[0] = output_value + operand;
                     }
-                    v36 = (sint32)(r_u32(a3 + 8u) + (uint32)v72);
+                    v36 = (sint32)(a3_view[2] + (uint32)v72);
                 LABEL_34:
-                    w_u32(a3 + 8u, (uint32)(v36));
+                    a3_view[2] = (uint32)(v36);
                     if (v74)
                     {
-                        output_value = r_u32(a3 + 4u);
+                        output_value = a3_view[1];
                         operand = (uint32)(v70);
-                        w_u32(a3 + 4u, output_value + operand);
+                        a3_view[1] = output_value + operand;
                     }
-                    if ((sint32)r_u32(a3 + 4u) <= 0)
-                        w_u32(a3 + 4u, (uint32)(0));
+                    if ((sint32)a3_view[1] <= 0)
+                        a3_view[1] = (uint32)(0);
                     goto LABEL_38;
                 }
                 v37 = sub_800C6D4C(v68, v53);
@@ -1302,16 +1304,16 @@ sint32 sub_8007265C(sint32 a1, sint32 a2, uint32 a3, uint32 a4)
             v62 = v39;
             v66 = sub_800C6D4C(v40, v41);
             {
-                output_value = r_u32(a3);
+                output_value = a3_view[0];
                 operand = (uint32)(v58);
-                w_u32(a3, output_value + operand);
+                a3_view[0] = output_value + operand;
             }
             {
-                output_value = r_u32(a3 + 4u);
+                output_value = a3_view[1];
                 operand = (uint32)(v62);
-                w_u32(a3 + 4u, output_value + operand);
+                a3_view[1] = output_value + operand;
             }
-            v36 = (sint32)(r_u32(a3 + 8u) + (uint32)v66);
+            v36 = (sint32)(a3_view[2] + (uint32)v66);
             goto LABEL_34;
         }
     }
@@ -1330,47 +1332,47 @@ LABEL_38:
         }
         v80 = -(sint32)camera_basis[6];
         v81 = camera_basis[0];
-        v46 = sub_800C6D4C((sint32)r_u32(a4), v80);
-        v47 = sub_800C6D4C((sint32)r_u32(a4 + 4u), 0);
-        v87 = (sint32)((uint32)v46 + (uint32)v47 + (uint32)sub_800C6D4C((sint32)r_u32(a4 + 8u), v81));
+        v46 = sub_800C6D4C((sint32)a4_view[0], v80);
+        v47 = sub_800C6D4C((sint32)a4_view[1], 0);
+        v87 = (sint32)((uint32)v46 + (uint32)v47 + (uint32)sub_800C6D4C((sint32)a4_view[2], v81));
         v82 = sub_800C6D4C(v80, v87);
         v84 = sub_800C6D4C(0, v87);
         v86 = sub_800C6D4C(v81, v87);
         {
-            output_value = r_u32(a4);
+            output_value = a4_view[0];
             operand = (uint32)(v82);
-            w_u32(a4, output_value - operand);
+            a4_view[0] = output_value - operand;
         }
         {
-            output_value = r_u32(a4 + 4u);
+            output_value = a4_view[1];
             operand = (uint32)(v84);
-            w_u32(a4 + 4u, output_value - operand);
+            a4_view[1] = output_value - operand;
         }
         {
-            output_value = r_u32(a4 + 8u);
+            output_value = a4_view[2];
             operand = (uint32)(v86);
-            w_u32(a4 + 8u, output_value - operand);
+            a4_view[2] = output_value - operand;
         }
-        v48 = sub_800C6D4C((sint32)r_u32(a3), v80);
-        v49 = sub_800C6D4C((sint32)r_u32(a3 + 4u), 0);
-        v88 = (sint32)((uint32)v48 + (uint32)v49 + (uint32)sub_800C6D4C((sint32)r_u32(a3 + 8u), v81));
+        v48 = sub_800C6D4C((sint32)a3_view[0], v80);
+        v49 = sub_800C6D4C((sint32)a3_view[1], 0);
+        v88 = (sint32)((uint32)v48 + (uint32)v49 + (uint32)sub_800C6D4C((sint32)a3_view[2], v81));
         v83 = sub_800C6D4C(v80, v88);
         v85 = sub_800C6D4C(0, v88);
         v50 = sub_800C6D4C(v81, v88);
         {
-            output_value = r_u32(a3);
+            output_value = a3_view[0];
             operand = (uint32)(v83);
-            w_u32(a3, output_value - operand);
+            a3_view[0] = output_value - operand;
         }
         {
-            output_value = r_u32(a3 + 4u);
+            output_value = a3_view[1];
             operand = (uint32)(v85);
-            w_u32(a3 + 4u, output_value - operand);
+            a3_view[1] = output_value - operand;
         }
         {
-            output_value = r_u32(a3 + 8u);
+            output_value = a3_view[2];
             operand = (uint32)(v50);
-            w_u32(a3 + 8u, output_value - operand);
+            a3_view[2] = output_value - operand;
         }
         return 1;
     }

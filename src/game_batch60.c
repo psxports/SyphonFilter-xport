@@ -38,7 +38,7 @@ sint32 sub_80077B48(unsigned __int16 a1, sint32 a2, sint32 A2)
 {
     FUNCTION_MARKER(0x80077B48u, "SCUS_942.40");
     sint32 temporary_t0; /* TODO Geometry value type */
-    temporary_t0 = (-65536 * a2) | a1;
+    temporary_t0 = (sint32)(((0u - (uint32)a2) << 16) | (uint32)a1);
     /* Geometry operation uses the project SDK bridge */
     sf_draft_geometry_80077B48_stage1(temporary_t0, A2, &temporary_t0);
     return temporary_t0;

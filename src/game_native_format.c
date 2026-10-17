@@ -6,7 +6,14 @@
 
 static void *sf_format_pointer(uint32 value)
 {
-    void *pointer = (void *)(uintptr_t)value;
+    void *pointer;
+    if (value < 0x00200000u || (value >= 0x80000000u && value < 0xC0000000u)
+        || (value >= 0x1F000000u && value < 0x20000000u))
+        return sf_draft_guest_ptr(value);
+    pointer = sf_draft_native_pointer(value);
+    if (pointer)
+        return pointer;
+    pointer = (void *)(uintptr_t)value;
     return xport_memory_readable(pointer, 1u) ? pointer : sf_draft_guest_ptr(value);
 }
 

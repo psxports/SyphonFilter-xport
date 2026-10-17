@@ -88,18 +88,18 @@ static void sf_matrix_columns_71(uint32 matrix, uint32 words[5])
         uint32 xy, z;
         if (i == 0u)
         {
-            xy = r_u16(matrix) | (r_u32(matrix + 4u) & 0xFFFF0000u);
-            z = r_u32(matrix + 12u);
+            xy = (*SF_DRAFT_PTR(uint16, matrix)) | ((*SF_DRAFT_PTR(uint32, matrix + 4u)) & 0xFFFF0000u);
+            z = (*SF_DRAFT_PTR(uint32, matrix + 12u));
         }
         else if (i == 1u)
         {
-            xy = r_u16(matrix + 2u) | (r_u32(matrix + 8u) << 16);
-            z = (uint32)(sint32)r_s16(matrix + 14u);
+            xy = (*SF_DRAFT_PTR(uint16, matrix + 2u)) | ((*SF_DRAFT_PTR(uint32, matrix + 8u)) << 16);
+            z = (uint32)(sint32)(*SF_DRAFT_PTR(sint16, matrix + 14u));
         }
         else
         {
-            xy = r_u16(matrix + 4u) | (r_u32(matrix + 8u) & 0xFFFF0000u);
-            z = r_u32(matrix + 16u);
+            xy = (*SF_DRAFT_PTR(uint16, matrix + 4u)) | ((*SF_DRAFT_PTR(uint32, matrix + 8u)) & 0xFFFF0000u);
+            z = (*SF_DRAFT_PTR(uint32, matrix + 16u));
         }
         sf_gte_write_data(0u, xy);
         sf_gte_write_data(1u, z);
@@ -126,7 +126,7 @@ void sub_800C6F44(uint32 matrix)
     for (i = 0u; i < 5u; ++i)
         xport_gte_write_control(i, r_u32(0x80130CD8u + 4u * i));
     for (i = 0u; i < 3u; ++i)
-        sf_gte_write_data(9u + i, r_u32(matrix + 20u + 4u * i));
+        sf_gte_write_data(9u + i, (*SF_DRAFT_PTR(uint32, matrix + 20u + 4u * i)));
     sf_gte_execute(0x49E012u);
     for (i = 0u; i < 3u; ++i)
         translation[i] = sf_gte_read_data(25u + i);

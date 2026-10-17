@@ -491,7 +491,7 @@ void sub_80067294(void)
         v3 = 8 * v1;
         do
         {
-            v4 = SF_DRAFT_PTR(int, SF_DRAFT_PTR(uint32, 0x8011E680u)[v3]);
+            v4 = SF_DRAFT_PTR(int, 0x8011E680u + 4u * (uint32)v3);
             v5 = LOBYTE(SF_DRAFT_PTR(uint32, 0x8011E680u)[v3 + 7]) - 1;
             LOBYTE(SF_DRAFT_PTR(uint32, 0x8011E680u)[v3 + 7]) = v5;
             if (v5)
@@ -590,74 +590,55 @@ sint32 sub_800DE120(sint32 a1, sint32 a2, sint16 a3, sint16 a4, sint32 a9, sint1
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 uint32 sub_800CB7B0(sint32 a1, sint32 a2, sint32 a3, sint32 a4, sint16 a9)
 {
+    uint32 object = (uint32)a1, metadata, animation, command, node;
+    uint32 payload, next, existing_animation, channel;
     FUNCTION_MARKER(0x800CB7B0u, "SCUS_942.40");
-    int v12;
-    uint8 *v14;
-    _DWORD *v15;
-    int v16;
-    _DWORD *v17;
-    int *result;
-    int v19;
-    int *v20;
-
-    v12 = *SF_DRAFT_PTR(_DWORD, (a1 + 16));
-    if ((*SF_DRAFT_PTR(_DWORD, (v12 + 40)) & 0x2000000) != 0)
-        v14 = *(uint8 **)(v12 + 44);
+    metadata = r_u32(object + 16u);
+    if (r_u32(metadata + 40u) & 0x02000000u)
+        animation = r_u32(metadata + 44u);
     else
-        v14 = *(uint8 **)(4 * a2 + *SF_DRAFT_PTR(_DWORD, (v12 + 44)));
-    v15 = SF_DRAFT_PTR(_DWORD, r_u32((a1 + 32)));
-    if (*v14 == 234)
-        v14 += 256 * v14[2] + v14[1];
-    if (v15)
+        animation = r_u32(r_u32(metadata + 44u) + 4u * (uint32)a2);
+    command = r_u8(animation);
+    node = r_u32(object + 32u);
+    if (command == 234u)
     {
-        while (1)
-        {
-            v16 = *v15;
-            v17 = SF_DRAFT_PTR(_DWORD, v15[2]);
-            result = 0;
-            if (*(uint8 **)(*v15 + 12) == v14)
-                break;
-            v19 = *SF_DRAFT_PTR(_DWORD, (v16 + 40));
-            if (v19 == a4 || !a4 || (v15 = SF_DRAFT_PTR(_DWORD, v15[2]), !v19))
-            {
-                sub_800CB994(a1, *SF_DRAFT_PTR(__int16, (v16 + 4)));
-                v15 = v17;
-            }
-            if (!v15)
-                goto LABEL_13;
-        }
+        uint32 high = r_u8(animation + 2u);
+        uint32 low = r_u8(animation + 1u);
+        animation += (high << 8) + low;
     }
-    else
+    while (node)
     {
-    LABEL_13:
-        v20 = SF_DRAFT_PTR(int, sub_800CB61C());
-        if (v20)
-        {
-            *v20 = sub_800DE5E0(a1 + 32, (sint32)sf_draft_guest_address(v20));
-            v20[2] = 0x40000000;
-            if (a3)
-                v20[2] = 1342177280;
-            v20[3] = sf_draft_guest_address(v14);
-            v20[4] = sf_draft_guest_address(v14);
-            v20[5] = -1;
-            v20[6] = -1;
-            *((_WORD *)v20 + 2) = a2;
-            *((_WORD *)v20 + 3) = a9;
-            v20[12] = 0;
-            v20[8] = 0;
-            v20[7] = 0;
-            v20[9] = 0;
-            v20[10] = a4;
-            v20[11] = a3;
-            sub_800CD230(a1, a2, 1);
-            return sf_draft_guest_address(v20);
-        }
-        else
-        {
-            return 0;
-        }
+        payload = r_u32(node);
+        existing_animation = r_u32(payload + 12u);
+        next = r_u32(node + 8u);
+        if (existing_animation == animation)
+            return 0u;
+        channel = r_u32(payload + 40u);
+        if (channel == (uint32)a4 || !a4 || !channel)
+            sub_800CB994(a1, r_s16(payload + 4u));
+        node = next;
     }
-    return sf_draft_guest_address(result);
+    payload = sub_800CB61C();
+    if (!payload)
+        return 0u;
+    w_u32(payload, sub_800DE5E0(object + 32u, (sint32)payload));
+    w_u32(payload + 8u, 0x40000000u);
+    if (a3)
+        w_u32(payload + 8u, 0x50000000u);
+    w_u32(payload + 12u, animation);
+    w_u32(payload + 16u, animation);
+    w_u32(payload + 20u, 0xFFFFFFFFu);
+    w_u32(payload + 24u, 0xFFFFFFFFu);
+    w_u16(payload + 4u, (uint16)a2);
+    w_u16(payload + 6u, (uint16)a9);
+    w_u32(payload + 48u, 0u);
+    w_u32(payload + 32u, 0u);
+    w_u32(payload + 28u, 0u);
+    w_u32(payload + 36u, 0u);
+    w_u32(payload + 40u, (uint32)a4);
+    w_u32(payload + 44u, (uint32)a3);
+    sub_800CD230(a1, a2, 1);
+    return payload;
 }
 
 // FUNCTION_MARKER 0x80014B3Cu 0x80014b3c
@@ -695,8 +676,8 @@ sint32 sub_80014B3C(void)
         {
             v2 = sub_80084998(-20, -90, 50, 45);
             *SF_DRAFT_PTR(_BYTE, (v3 + 33)) = v2;
-            sub_800848D4((*SF_DRAFT_PTR(uint32, 0x80118250u)), 5);
-            v5 = sub_8008582C(*SF_DRAFT_PTR(uint8, (v4 + 33)), 0x80115C8Cu, -1, (*SF_DRAFT_PTR(uint32, 0x80118250u)));
+            sub_800848D4(0x80118250u, 5);
+            v5 = sub_8008582C(*SF_DRAFT_PTR(uint8, (v4 + 33)), 0x80115C8Cu, -1, 0x80118250u);
             v6 = v5;
             v7 = 255;
             v8 = 96;
@@ -719,9 +700,9 @@ sint32 sub_80014B3C(void)
             v13 = sub_80086EA0(*SF_DRAFT_PTR(uint16, (v0 + 2496)), 0x80115C8Cu);
             *SF_DRAFT_PTR(_WORD, (v14 + 2496)) = v13;
             v15 = sub_800EC8F4();
-            v17 = (uint8)(v15 + v15 / 255);
+            v17 = (uint8)(v15 % 255);
             v16 = sub_800EC8F4();
-            v19 = (uint8)(v16 + v16 / 255);
+            v19 = (uint8)(v16 % 255);
             v18 = sub_800EC8F4();
             v7 = v17;
             v8 = v19;
@@ -831,39 +812,39 @@ sint32 sub_8006C440(void)
     int v1 = SF_DRAFT_GP;
     int v2;
 
-    _WORD *v5;
+    sint16 volume_pan[2];
 
     result = -2;
     if ((*SF_DRAFT_PTR(uint32, 0x80128DA0u)) == -1)
     {
         if (sub_800C60B4())
         {
-            if ((*SF_DRAFT_PTR(uint16, 0x80128DA6u)) != -1 && (*SF_DRAFT_PTR(uint16, 0x80128DA8u)) != -1)
+            if ((*SF_DRAFT_PTR(sint16, 0x80128DA6u)) != -1 && (*SF_DRAFT_PTR(sint16, 0x80128DA8u)) != -1)
             {
-                sub_8006B90C(4, 0xFFFFFFFF, *SF_DRAFT_PTR(_DWORD, (76 * (*SF_DRAFT_PTR(uint16, 0x80128DA6u)) + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52)), 0, (int)&v5, (int)&v5 + 2);
-                sub_800C1234(*SF_DRAFT_PTR(_DWORD, (v1 + 2960)), (*SF_DRAFT_PTR(uint16, 0x80128DA8u)), (__int16)v5, SHIWORD(v5));
+                sub_8006B90C(4, 0xFFFFFFFF, *SF_DRAFT_PTR(_DWORD, (76 * (*SF_DRAFT_PTR(sint16, 0x80128DA6u)) + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52)), 0, sf_draft_guest_address(&volume_pan[0]), sf_draft_guest_address(&volume_pan[1]));
+                sub_800C1234(*SF_DRAFT_PTR(_DWORD, (v1 + 2960)), (*SF_DRAFT_PTR(sint16, 0x80128DA8u)), volume_pan[0], volume_pan[1]);
             }
             (*SF_DRAFT_PTR(uint32, 0x80128DA0u)) = -1;
             return sub_800C8A9C(0x8006C440u, 1, -524288000);
         }
         else
         {
-            if ((*SF_DRAFT_PTR(uint16, 0x80128DA4u)) != -1 && (*SF_DRAFT_PTR(uint16, 0x80128DA6u)) != -1)
-                sub_80015364((*SF_DRAFT_PTR(uint16, 0x80128DA4u)), 4u, 0xFFFF, (*SF_DRAFT_PTR(uint16, 0x80128DA6u)), 0, 0, 0, 0);
+            if ((*SF_DRAFT_PTR(sint16, 0x80128DA4u)) != -1 && (*SF_DRAFT_PTR(sint16, 0x80128DA6u)) != -1)
+                sub_80015364((*SF_DRAFT_PTR(sint16, 0x80128DA4u)), 4u, 0xFFFF, (*SF_DRAFT_PTR(sint16, 0x80128DA6u)), 0, 0, 0, 0);
             sub_800C5ED4();
             sub_80082EC0();
             result = -1;
-            (*SF_DRAFT_PTR(uint16, 0x80128DA4u)) = -1;
-            (*SF_DRAFT_PTR(uint16, 0x80128DA6u)) = -1;
-            (*SF_DRAFT_PTR(uint16, 0x80128DA8u)) = -1;
+            (*SF_DRAFT_PTR(sint16, 0x80128DA4u)) = -1;
+            (*SF_DRAFT_PTR(sint16, 0x80128DA6u)) = -1;
+            (*SF_DRAFT_PTR(sint16, 0x80128DA8u)) = -1;
         }
     }
     else if ((*SF_DRAFT_PTR(uint32, 0x80128DA0u)) == -2)
     {
         v2 = 0;
-        if ((*SF_DRAFT_PTR(uint16, 0x80128DA6u)) != -1)
-            v2 = *SF_DRAFT_PTR(_DWORD, (76 * (*SF_DRAFT_PTR(uint16, 0x80128DA6u)) + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52));
-        return sub_8006C620((*SF_DRAFT_PTR(uint16, 0x80128DA8u)), v2, 1);
+        if ((*SF_DRAFT_PTR(sint16, 0x80128DA6u)) != -1)
+            v2 = *SF_DRAFT_PTR(_DWORD, (76 * (*SF_DRAFT_PTR(sint16, 0x80128DA6u)) + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52));
+        return sub_8006C620((*SF_DRAFT_PTR(sint16, 0x80128DA8u)), v2, 1);
     }
     return result;
 }

@@ -25,6 +25,7 @@ sint32 sub_8006FED0(sint32 a1)
     sint32 route_start[4];
     sint32 route_end[4];
     sint32 contact_position[4];
+    bool contact_fourth_ready = false;
     sint32 contact_normal[4];
     sint32 route_tangent[4];
     sint32 route_delta[4];
@@ -250,8 +251,7 @@ sint32 sub_8006FED0(sint32 a1)
                             v22 = route_end[1];
                         contact_position[1] = v22;
                         contact_position[2] = route_start[2];
-                        /* TODO Original vertical route has no fourth-word producer */
-                        contact_position[3] = (sf_draft_unbound_stack_field(0x8006FED0u, 0x5Cu), 0);
+                        contact_fourth_ready = false;
                     }
                     else
                     {
@@ -268,6 +268,7 @@ sint32 sub_8006FED0(sint32 a1)
                             contact_position[1] = route_end[1];
                             contact_position[2] = route_end[2];
                             contact_position[3] = route_end[3];
+                            contact_fourth_ready = true;
                         }
                         else
                         {
@@ -275,6 +276,7 @@ sint32 sub_8006FED0(sint32 a1)
                             contact_position[1] = route_start[1];
                             contact_position[2] = route_start[2];
                             contact_position[3] = route_start[3];
+                            contact_fourth_ready = true;
                         }
                     }
                     route_tangent[1] = 0;
@@ -295,6 +297,8 @@ sint32 sub_8006FED0(sint32 a1)
                     v145 = (sint32)((uint32)v145 << 12);
                     v23 = contact_position[1];
                     v24 = contact_position[2];
+                    if (!contact_fourth_ready)
+                        contact_position[3] = r_s32(v4 + 332u);
                     v25 = contact_position[3];
                     w_u32(v4 + 320u, (uint32)(contact_position[0]));
                     w_u32(v4 + 324u, (uint32)(v23));
@@ -302,7 +306,9 @@ sint32 sub_8006FED0(sint32 a1)
                     w_u32(v4 + 332u, (uint32)(v25));
                     v26 = contact_normal[1];
                     v27 = contact_normal[2];
-                    v28 = (sf_draft_unbound_stack_field(0x8006FED0u, 0x6Cu), 0u);
+                    /* Contact basis uses XYZ; keep stored vector padding */
+                    contact_normal[3] = r_s32(v4 + 348u);
+                    v28 = contact_normal[3];
                     w_u32(v4 + 336u, (uint32)(contact_normal[0]));
                     w_u32(v4 + 340u, (uint32)(v26));
                     w_u32(v4 + 344u, (uint32)(v27));
@@ -310,7 +316,8 @@ sint32 sub_8006FED0(sint32 a1)
                     w_u32((v9 + 104), (uint32)(v145));
                     v29 = route_tangent[1];
                     v30 = route_tangent[2];
-                    v31 = (sf_draft_unbound_stack_field(0x8006FED0u, 0x7Cu), 0u);
+                    route_tangent[3] = r_s32(v9 + 120u);
+                    v31 = route_tangent[3];
                     w_u32((v9 + 108), (uint32)(route_tangent[0]));
                     w_u32((v9 + 112), (uint32)(v29));
                     w_u32((v9 + 116), (uint32)(v30));

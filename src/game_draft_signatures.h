@@ -517,6 +517,8 @@ sint32 sub_800DF83C(sint32 handle, sint32 count, uint32 destination, sint32 mode
 uint32 sub_800D837C(void);
 sint32 sub_800DBBD4(uint32 a1, uint32 a2, sint32 a3);
 sint32 sub_8005F090(void);
+uint32 sub_80065FA0(sint32 identity);
+void sub_8002E6F4(uint32 entity, sint16 type, sint32 source);
 uint32 sub_800D8B9C(uint32 a1, sint32 a2, sint32 a3);
 sint32 sub_800DFD64(sint32 a1, sint32 a2, uint32 a3);
 sint32 sub_80045554(sint32 a1, sint32 a2);
@@ -551,6 +553,7 @@ sint32 sub_800CADE4(sint32 a1, sint32 a2);
 sint32 sub_8003D000(sint32 a1);
 void sub_80049774(void);
 sint32 sub_80081790(sint32 a1, sint8 a2);
+sint32 sub_8008187C(uint32 actor);
 sint32 sub_80045B10(sint32 a1, uint32 a2);
 uint32 sub_80082FD8(sint32 a1);
 sint32 sub_80088290(uint32 a1, uint32 a2, uint32 a3);
@@ -577,7 +580,7 @@ sint32 sub_800CFDB0(sint32 a1, sint32 a2);
 uint32 sub_800401A0(sint16 start, sint16 limit, uint32 callback);
 uint32 sub_800834D8(void);
 sint32 sub_80091AF0(sint16 entity, sint32 status);
-uint32 sub_800DE6E0(uint32 a1, uint32 a2);
+uint32 sub_800DE6E0(uint32 head, uint32 node);
 sint32 sub_800D3050(sint32 a1);
 uint32 sub_800671AC(void);
 sint32 sub_800DEDB4(sint32 a1);
@@ -624,6 +627,34 @@ sint32 sub_8003CCD8(sint32 a1);
 sint32 sub_800C2D4C(void);
 sint32 sub_80044780(unsigned __int8 a1);
 sint32 sub_800DE31C(uint32 a1, sint32 a2);
+uint32 sub_80040F04(uint32 phase);
+uint32 sub_8008BF10(sint32 index);
+uint32 sub_8008C358(sint16 identity, sint16 event);
+uint32 sub_8008C464(sint16 identity);
+uint32 sub_8008C928(uint32 entity, uint8 flags);
+uint32 sub_8008BBCC(void);
+uint32 sub_80030CC8(uint32 object);
+uint32 sub_80020A8C(uint32 kind, uint32 coordinates, uint32 payload);
+uint32 sub_80020990(uint32 enabled, uint32 kind, uint32 coordinates, uint32 payload);
+uint32 sub_80066848(sint16 identity);
+uint32 sub_8005C470(uint32 entity);
+uint32 sub_8002E13C(uint32 entity);
+uint32 sub_8003A090(sint32 count);
+uint32 sub_8003A1A8(uint32 block);
+void sub_8002E230(uint32 entity);
+uint32 sub_8001D29C(uint32 index, uint32 value, uint32 optional_a, uint32 optional_b, uint32 first, uint32 second, uint8 flag);
+uint32 sub_8004D134(uint32 entity, uint32 output);
+uint32 sub_8001D0AC(uint8 enabled, uint32 property, uint32 position, uint32 payload, uint8 flag);
+uint32 sub_800CDBC8(uint32 primitive, sint32 depth);
+uint32 sub_8005123C(uint32 position, sint32 size, sint32 mode);
+sint32 sub_800DE958(uint32 bounds, uint32 matrix, uint32 output);
+uint32 sub_80024284(sint16 identity);
+uint32 sub_80083800(uint32 first, uint32 second, uint32 slope, uint32 flags);
+uint32 sub_8008398C(uint32 first, uint32 second, uint32 slope, uint32 flags);
+uint32 sub_8002E55C(uint32 entity, sint16 type);
+sint32 sub_8004C414(uint32 first, uint32 second, uint32 extent);
+uint32 sub_8003C718(void);
+uint32 sub_800861AC(uint16 item, uint8 enabled);
 sint32 sub_80039718(sint32 a1, sint32 a2, sint32 a3);
 sint32 sub_80096A30(sint32 a1);
 sint32 sub_80018C0C(sint32 a1, sint32 a2, sint32 a3, sint32 a4, sint32 a9);
@@ -643,7 +674,7 @@ sint32 sub_800195D8(uint32 a1, uint32 a2);
 sint32 sub_80085024(uint32 a1);
 sint32 sub_8006CF68(sint32 a1);
 sint32 sub_80022940(sint32 a1);
-sint32 sub_800828A4(uint32 a1);
+void sub_800828A4(uint32 a1);
 sint32 sub_80039FDC(sint32 a1);
 sint32 sub_8001987C(sint32 a1, uint32 a2, sint8 a3, uint32 a4);
 uint32 sub_800FE4A4(uint32 a1, uint32 a2);
@@ -897,6 +928,14 @@ sint32 sub_800C2B84(sint32 a1, sint32 a2);
 sint32 sub_80019954(sint32 a1);
 sint32 sub_8001CB20(unsigned __int8 a1, sint32 a2, sint32 a3, sint8 a4);
 sint32 sub_8001C780(sint32 a1, sint8 a2, sint32 a3, uint32 a4);
+uint32 sub_8001D1F0(uint8 enabled, uint32 entity, uint32 other, uint8 flag);
+uint32 sub_80020BC0(uint32 entity);
+uint32 sub_80020F48(uint32 source, uint32 follower);
+uint32 sub_80023130(uint32 entity, uint32 request, uint32 mode, uint32 complete_output, uint32 changed_output);
+uint32 sub_80022D10(uint32 entity, uint32 request, uint32 mode, uint8 pingpong, sint16 first, sint16 last, uint32 changed_output);
+uint32 sub_800D8EB0(uint32 object, uint32 output);
+uint32 sub_80016D34(uint32 entity);
+void sub_80016DA0(uint32 entity);
 sint32 sub_8004C654(sint32 A0, sint32 a2);
 sint32 sub_80085E04(uint32 a1, sint32 a2, sint16 a3, sint16 a4);
 sint32 sub_8003FD24(sint32 a1);
@@ -910,7 +949,7 @@ sint32 sub_800CB994(sint32 a1, sint32 a2);
 sint32 sub_800164AC(void);
 sint32 sub_80049FDC(void);
 sint32 sub_8004B7C4(sint16 a1);
-sint32 sub_80087660(sint32 a1);
+void sub_80087660(sint32 a1);
 void sub_80049D20(void);
 sint32 sub_800DD8C0(sint32 a1, uint32 a2, uint32 a3, uint32 a4);
 sint32 sub_800DE644(uint32 a1, sint32 i, sint32 a3);
@@ -1057,6 +1096,7 @@ void sub_800CD61C(sint32 a1, sint32 a2);
 sint32 sub_8005ABC0(void);
 void nullsub_10(void);
 void nullsub_11(void);
+sint32 sub_80017D78(void);
 uint32 sub_8001457C(void);
 void sub_800E3F44(void);
 uint32 sub_800D7758(uint32 value);
@@ -1122,6 +1162,9 @@ sint32 sub_800588A8(sint32 a1);
 sint32 sub_8005898C(sint32 a1);
 uint32 sub_80058BC0(sint32 a1);
 sint32 sub_8005BA6C(sint32 a1);
+sint32 sub_8005EE00(void);
+sint32 sub_8005EEA4(sint32 a1);
+sint32 sub_8005F204(uint32 a1, sint32 a2, sint32 a3, sint32 a4);
 sint32 sub_8005F58C(sint32 a1);
 sint32 sub_8005FCD0(sint32 a1);
 sint32 sub_8005FD04(sint32 a1);
@@ -1130,7 +1173,10 @@ void sub_80066F90(sint32 a1);
 sint32 sub_800677E4(sint32 a1, uint32 a2, sint32 a3);
 sint32 sub_8006A4B8(sint16 a1, uint32 a2, sint32 a3, sint32 a4, sint32 a9, sint32 a10, sint8 a11);
 sint32 sub_8006BF1C(void);
-sint32 sub_8006BFF0(sint32 mode, uint32 channel, sint32 entity, sint32 left, sint16 right);
+void sub_8006BFF0(sint32 mode, uint32 channel, sint32 entity, sint32 left, sint16 right);
+void sub_800C1CE0(uint32 owner, sint16 channel, sint16 desired, sint16 duration, sint16 steps);
+void sub_800C2AA8(uint32 resource);
+sint32 sub_800F9F40(uint32 voice, sint32 left, sint32 right);
 sint32 sub_8006C328(sint32 a1);
 sint32 sub_8006CE48(sint32 a1, sint32 a2, sint32 a3, sint32 a4);
 sint32 sub_8006ED44(uint32 a1);
@@ -1221,6 +1267,7 @@ sint32 sub_800FF894(sint32 a1, sint32 a2, sint32 a3);
 sint32 sub_80101554(sint32 a1, sint32 a2);
 uint32 sub_8005C96C(sint32 a1, sint32 a2);
 uint32 sub_800DF43C(uint32 context);
+sint32 sub_800D9284(uint32 a1, uint32 a2);
 sint32 sub_800D92F0(sint32 value, sint32 period, uint32 output);
 sint32 sub_800932AC(uint32 address, uint32 count, uint32 flags);
 sint32 sub_801406FC(sint32 mode, uint32 event, uint32 value);
@@ -1443,6 +1490,8 @@ uint32 sub_800170D8(sint32 index, uint32 output);
 sint32 sub_8014EB54(uint32 record);
 uint32 sub_8015389C(uint32 record, uint8 mode);
 
+uint32 sub_80059488(uint32 graph, sint32 node, sint32 excluded);
+
 #endif
 sint32 sub_8014EE38(uint32 record, sint32 kind);
 sint32 sub_80153D88(uint32 record, uint32 output);
@@ -1499,6 +1548,8 @@ uint32 sf_subway_80146CF0(uint32 near_range, uint32 far_range, sint32 duration, 
 sint32 sf_subway_80147D88(uint32 entity_index);
 void sub_8015050C(sint16 entity_index);
 sint32 sub_8006C874(uint32 entity_index);
+sint32 sub_8006C5F0(void);
+uint32 sub_8006C9D4(sint32 mode, sint32 entity_index);
 uint32 sub_8006C9A0(uint32 expected_type, uint32 entity_index);
 uint32 sf_subway_80146DA0(uint32 entity);
 uint32 sub_8002D2F8(uint32 entity_index, sint32 expected_type);
@@ -1508,3 +1559,146 @@ uint32 sub_800220D4(uint32 mode);
 uint32 sub_80021FC4(void);
 uint32 sf_subway_80146C18(void);
 uint32 sf_subway_80147C68(void);
+
+uint32 sf_subway_80148590(void);
+
+uint32 sub_800EAF54(uint32 input, uint32 output);
+
+uint32 sub_8004FD20(sint16 identity, uint32 position, sint32 magnitude, sint32 mode);
+
+void sub_8004C5DC(uint32 first, uint32 second);
+uint32 sub_8004F378(sint32 unused, uint32 position, sint32 kind, sint32 mode, sint32 identity, sint32 magnitude, sint32 spread);
+
+void sub_80029F74(uint32 queue, uint32 channel, uint32 event, uint32 entity);
+void sub_8002A0A4(uint32 queue);
+uint32 sub_800E02DC(uint32 first, uint32 second, uint32 output);
+
+uint32 sub_80056F8C(sint32 identity);
+
+uint32 sub_80060334(void);
+uint32 sub_8005FBCC(uint32 actor);
+uint32 sub_800818A0(uint32 actor);
+
+void sub_8008C6A4(void);
+
+uint32 sub_800D8E60(uint32 object, uint32 output);
+
+sint32 sub_80030CC0(void);
+void sub_80080748(uint32 object);
+void sub_800D85A8(uint32 index);
+void sub_8003550C(uint32 value, sint8 flag);
+uint32 sub_8008A3BC(sint32 owner, uint32 state);
+uint32 sub_8008A3FC(sint32 owner, uint32 state);
+void sub_8004D114(uint32 unused, sint32 value);
+sint32 sub_80073C44(sint32 object, uint32 head);
+sint32 sub_80027DCC(void);
+
+uint32 sub_80019550(uint32 object, uint32 output);
+uint32 sub_80017EA4(void);
+sint32 sub_8002A404(uint32 object);
+sint32 sub_8005B484(sint32 object);
+sint32 sub_8005B4BC(sint32 object);
+
+sint32 sub_800DC07C(sint32 object, uint32 vector);
+sint32 sub_800DC99C(uint32 object, uint32 vector);
+sint32 sub_80065978(uint32 object);
+sint32 sub_80029EF4(sint32 channel, uint32 event, uint32 object);
+sint32 sub_80029F34(sint32 channel, uint32 object);
+sint32 sub_80029FD4(uint32 queue, sint32 channel, sint32 unused, uint32 entity);
+sint32 sub_800C277C(uint32 resource, sint16 index, sint32 selector);
+sint32 sub_8002EAF8(uint32 entity);
+sint32 sub_800791E8(uint32 object, uint32 node);
+sint32 sub_8002F598(void);
+uint32 sub_800329A4(sint32 object);
+sint32 sub_800CD1EC(uint32 object);
+
+sint32 sub_80052448(sint32 value);
+
+sint32 sub_800FEDD4(uint32 low1, uint32 high1, uint32 low2, uint32 high2);
+sint32 sub_8004D0CC(void);
+uint32 sub_800CD68C(uint32 slot);
+sint32 sub_8002E344(uint32 object);
+sint32 sub_8005B438(uint32 unused, uint32 context, uint32 point, uint32 output);
+sint32 sub_80020B70(uint32 first, uint32 second, uint32 third);
+uint32 sub_800DE824(uint32 object, uint32 output);
+uint32 sub_8002062C(uint32 output);
+
+sint32 sub_8005B1FC(sint32 object);
+
+uint32 sub_800DB3C4(uint32 input, uint32 output);
+uint32 sub_800183D4(uint32 context, uint8 mode);
+uint32 sub_800CD630(uint32 slot);
+sint32 sub_800501F8(sint16 identity);
+uint32 sub_80084D70(uint8 index, uint8 enabled);
+sint32 sub_800DA5C0(sint32 value, uint32 output);
+
+sint32 sub_800677E4(sint32 object, uint32 point, sint32 parameter);
+sint32 sub_800DEAE8(sint32 object, sint32 unused, uint32 output);
+sint32 sub_800E027C(uint32 first, uint32 second, uint32 output);
+
+sint32 sub_80027A4C(sint16 identity);
+uint32 sub_8004FCB4(sint32 identity);
+
+sint32 sub_800E2274(uint32 vector, uint32 matrix, uint32 output);
+uint32 sub_80086540(uint16 item, uint32 delay);
+void sub_80082E40(void);
+sint32 sub_8004D044(void);
+uint32 sub_80040E7C(void);
+sint32 sub_800454C4(uint32 index);
+
+sint32 sub_8001CEF0(uint8 enabled, uint32 context, uint8 mode);
+sint32 sub_8001CF84(uint8 enabled, uint32 context, uint8 mode);
+sint32 sub_8005B3A4(uint32 table, uint32 object);
+sint32 sub_800C8328(uint32 object, sint32 identity);
+uint32 sub_800208F4(uint32 kind, uint32 coordinates, uint32 payload);
+sint32 sub_80050078(sint16 identity);
+uint32 sub_8002D224(sint32 entity);
+
+uint32 sub_80088E58(uint32 unused, uint32 owner, uint32 bounds, uint8 force);
+uint32 sub_8008B5BC(sint16 item);
+sint32 sub_8001CDAC(uint8 enabled, uint32 entity, uint32 other, uint8 flag);
+
+uint32 sub_800504CC(sint16 identity);
+
+uint32 sub_8002FC5C(uint32 output);
+uint32 sub_8005C2AC(uint32 entity);
+uint32 sub_8005C55C(uint32 entity);
+uint32 sub_8005BEB4(uint32 entity);
+uint32 sub_8005C09C(uint32 entity);
+uint32 sub_8005C728(uint32 entity);
+uint32 sub_800546F0(uint32 effect);
+uint32 sub_8007ED18(uint32 object, uint32 input, uint32 output);
+uint32 sub_80040BA8(sint32 mode);
+uint32 sub_8004D278(uint32 position);
+uint32 sub_800520B0(uint32 packet, uint32 start, uint32 delta, uint32 end, sint32 kind, uint32 textured);
+uint32 sub_80070F74(uint32 entity);
+uint32 sub_80083B1C(uint32 first, uint32 second);
+uint32 sub_80017D7C(uint32 callback);
+uint32 sub_80080584(sint32 initial_count);
+void sub_80066B10(sint32 identity, sint16 partner, sint32 entity_index, sint32 first_flag, sint16 second_flag, sint32 selector);
+sint32 sub_800818D8(void);
+sint32 sub_8003A8BC(sint32 request);
+void sub_800C67CC(uint32 object, sint32 identity);
+uint32 sub_8005DC08(uint32 entity, uint32 direction);
+uint32 sub_8002E390(uint32 entity, uint32 value);
+uint32 sub_80050258(sint16 identity, uint32 position, sint32 size);
+uint32 sub_800CF5AC(uint32 texture, uint32 output);
+uint32 sub_8008C10C(sint32 identity, sint16 message, sint32 slot);
+uint32 sub_80051E08(uint32 packet, sint32 x0, sint32 y0, sint32 x1, sint32 y1, sint32 x2, sint32 y2);
+sint32 sub_8002F804(void);
+uint32 sub_8002F5D8(sint32 mode);
+uint32 sub_8002FD18(sint32 phase);
+uint32 sub_8006AAF0(sint32 identity, uint32 position, uint8 enabled);
+void sub_80077DB0(uint32 input, uint32 output);
+uint32 sub_80050584(sint16 identity, uint32 position);
+uint32 sub_80089440(uint32 unused, uint32 buckets, uint32 bounds);
+sint32 sub_8007EC58(uint32 object, uint32 output);
+uint32 sub_800C7C6C(uint32 packet, uint32 colour, uint32 xy0, uint32 uv0, uint32 xy1, uint32 uv1, uint32 xy2, uint32 uv2);
+
+uint32 sub_80079228(uint32 object, uint32 owner, sint32 slot, uint8 flag);
+
+sint32 sub_800536C0(uint32 effect);
+
+sint32 sub_800DA628(uint32 matrix, uint32 output);
+
+sint32 sub_8004D5C4(void);

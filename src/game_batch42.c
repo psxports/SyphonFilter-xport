@@ -150,7 +150,17 @@ static sint32 sf_file_cancel_core(sint8 a1, uint32 reset_handle, uint32 disposin
         uint8 *control_view;
         uintptr_t file_start;
         uintptr_t control_start;
-        if (!reset_handle || pending != reset_handle)
+        if (!reset_handle)
+        {
+            uint8 position[3];
+            sf_native_cancelled_file_position(pending, position);
+            w_u8(r_u32(SF_DRAFT_GP + 0x998u) + 12u, position[0]);
+            w_u8(r_u32(SF_DRAFT_GP + 0x998u) + 13u, position[1]);
+            w_u8(r_u32(SF_DRAFT_GP + 0x998u) + 14u, position[2]);
+            w_u32(SF_DRAFT_GP + 0x998u, 0u);
+            return 0;
+        }
+        if (pending != reset_handle)
             sf_draft_df6ec_unbound_stack_location(pending);
         if (disposing)
         {

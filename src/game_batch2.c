@@ -683,8 +683,7 @@ LABEL_202:
     w_u32(entry_camera + 3356u, (uint32)v128);
     w_u32(entry_camera + 3360u, (uint32)v130);
     w_u32(entry_camera + 3364u, 0u);
-    /* Native padding for the three-component relative camera request */
-    w_u32(entry_camera + 3368u, 0u);
+    /* Relative camera update consumes only XYZ and preserves padding */
     entry_camera = r_u32(0x80115D84u);
     w_u32(entry_camera + 3376u, 1u);
     w_u32(entry_camera + 3380u, 1u);

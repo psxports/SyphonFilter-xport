@@ -4,6 +4,7 @@ extern sint32 CdRead(sint32 count, uint32 *destination, sint32 mode);
 extern sint32 CdReadSync(sint32 mode, uint8 *result);
 
 extern sint32 cd_read_sector_native(uint8 output[2352]);
+extern void cd_stream_consumer_native(sint32 enabled);
 void sf_native_continuation_enter(void);
 void sf_native_continuation_leave(void);
 static uint8 sf_cd_sector[2352];
@@ -26,12 +27,17 @@ static void sf_cd_command_complete(uint8 command, const uint8 *parameter)
             fprintf(stderr, "Unsupported original 582-word streaming CD mode %02X\n", sf_cd_mode);
             abort();
         }
+        /* Native ReadN and ReadS consume the existing sector queue */
+        if (!sf_cd_stream_owner)
+            cd_stream_consumer_native(1);
         sf_cd_streaming = 1u;
         sf_cd_last_us = xport_timer_get();
         sf_cd_fraction = 0u;
     }
     if (command == 8u || command == 9u || command == 10u)
     {
+        if (!sf_cd_stream_owner)
+            cd_stream_consumer_native(0);
         sf_cd_streaming = 0u;
         sf_cd_sector_ready = 0u;
     }
@@ -141,6 +147,7 @@ uint32 sub_800F0384(sint32 count, uint32 destination, sint32 mode)
         abort();
     }
     sf_native_cd_set_stream_owner(0u);
+    cd_stream_consumer_native(0);
     sf_cd_streaming = 0u;
     sf_cd_sector_ready = 0u;
     return (uint32)CdRead(count, (uint32 *)sf_draft_guest_ptr(destination), mode);

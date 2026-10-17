@@ -1117,95 +1117,69 @@ sint32 sub_8004A240(sint32 a1, sint32 a2, sint32 a3, sint32 a4, sint32 a9, sint3
     return 1;
 }
 
-uint32 sub_80097F98(uint32 a1)
+uint32 sub_80097F98(uint32 actor)
 {
+    uint32 definition, kind, state, offset, row, vertex, coordinate;
+    uint32 x, y, z, fourth, height, normal;
+    sint32 index;
     FUNCTION_MARKER(0x80097F98u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-    _DWORD *a1_view = SF_DRAFT_PTR(_DWORD, a1);
-    int v2;
-    int v3;
-    int v4;
-    int v5;
-    int *result;
-    int v7;
-    int *v8;
-    int *v9;
-    int v10;
-    int *v11;
-    int *v12;
-    int v13;
-    int *v14;
-    int v15;
-    int v16;
-    int v17;
-    v2 = a1_view[4];
-    v3 = *SF_DRAFT_PTR(uint8, (v2 + 8));
-    if (v3 != 4 && (*SF_DRAFT_PTR(_DWORD, v2) & 0x810000) != 0x800000)
-        return *SF_DRAFT_PTR(uint32, a1_view[2] + 40);
-    if (v3 == 6)
-        return *SF_DRAFT_PTR(uint32, a1_view[2] + 40);
-    if (!a1_view)
-        return *SF_DRAFT_PTR(uint32, a1_view[2] + 40);
-    v4 = a1_view[3];
-    if (!v4)
-        return *SF_DRAFT_PTR(uint32, a1_view[2] + 40);
-    v5 = 0;
-    if (!*SF_DRAFT_PTR(_DWORD, (v4 + 408)))
-        return *SF_DRAFT_PTR(uint32, a1_view[2] + 40);
-    v7 = 0;
-    v8 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x80121FA0u)));
-    v9 = &(*SF_DRAFT_PTR(uint32, 0x80121FB4u));
+    definition = r_u32(actor + 16u);
+    kind = r_u8(definition + 8u);
+    if (kind != 4u && (r_u32(definition) & 0x810000u) != 0x800000u)
+        return r_u32(r_u32(actor + 8u) + 40u);
+    if (kind == 6u || actor == 0u)
+        return r_u32(r_u32(actor + 8u) + 40u);
+    state = r_u32(actor + 12u);
+    if (!state || !r_u32(state + 408u))
+        return r_u32(r_u32(actor + 8u) + 40u);
+
+    index = 0;
+    offset = 0u;
+    row = 0x80121FA0u;
     do
     {
-        SF_DRAFT_PTR(uint32, 0x80121FA0u)[v7] = 4;
-        v10 = 0;
-        v11 = v9;
-        v12 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x80121FC4u)));
-        do
-        {
-            *v11++ = (int)&v12[8 * v5];
-            ++v10;
-            v12 += 2;
-        } while (v10 < 4);
-        SF_DRAFT_PTR(uint32, 0x80121FA8u)[v7] = (int)(v8 + 3);
-        v13 = SF_DRAFT_PTR(uint32, 0x80121FA8u)[v7];
-        SF_DRAFT_PTR(uint32, 0x80121FA4u)[v7] = (int)&SF_DRAFT_PTR(uint8, 0x80116850u)[v5];
-        *SF_DRAFT_PTR(_WORD, (v13 + 6)) = 0;
-        *(_BYTE *)(SF_DRAFT_PTR(uint32, 0x80121FA4u)[v7]) = 0;
-        if (v5 - 1 < 0)
-            SF_DRAFT_PTR(uint32, 0x80121F98u)[v7] = 0;
-        else
-            SF_DRAFT_PTR(uint32, 0x80121F98u)[v7] = (int)&SF_DRAFT_PTR(uint32, 0x80121F6Cu)[v7];
-        if (v5 + 1 > 0)
-            SF_DRAFT_PTR(uint32, 0x80121F9Cu)[v7] = 0;
-        else
-            SF_DRAFT_PTR(uint32, 0x80121F9Cu)[v7] = (int)&SF_DRAFT_PTR(uint32, 0x80121FC4u)[v7];
-        v7 += 11;
-        v8 += 11;
-        ++v5;
-        v9 += 11;
-    } while (v5 <= 0);
-    v14 = SF_DRAFT_PTR(int, a1_view[3]);
-    v15 = *v14;
-    v17 = v14[2];
-    v16 = *SF_DRAFT_PTR(_DWORD, (v14[102] + 184));
-    *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(uint32, 0x80121FB4u))) = *v14 - 256;
-    *SF_DRAFT_PTR(_WORD, ((*SF_DRAFT_PTR(uint32, 0x80121FB4u)) + 2)) = v16;
-    *SF_DRAFT_PTR(_WORD, ((*SF_DRAFT_PTR(uint32, 0x80121FB4u)) + 4)) = v17 - 256;
-    *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(uint32, 0x80121FB8u))) = v15 - 256;
-    *SF_DRAFT_PTR(_WORD, ((*SF_DRAFT_PTR(uint32, 0x80121FB8u)) + 2)) = v16;
-    *SF_DRAFT_PTR(_WORD, ((*SF_DRAFT_PTR(uint32, 0x80121FB8u)) + 4)) = v17 + 256;
-    *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(uint32, 0x80121FBCu))) = v15 + 256;
-    *SF_DRAFT_PTR(_WORD, ((*SF_DRAFT_PTR(uint32, 0x80121FBCu)) + 2)) = v16;
-    *SF_DRAFT_PTR(_WORD, ((*SF_DRAFT_PTR(uint32, 0x80121FBCu)) + 4)) = v17 + 256;
-    *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(uint32, 0x80121FC0u))) = v15 + 256;
-    *SF_DRAFT_PTR(_WORD, ((*SF_DRAFT_PTR(uint32, 0x80121FC0u)) + 2)) = v16;
-    *SF_DRAFT_PTR(_WORD, ((*SF_DRAFT_PTR(uint32, 0x80121FC0u)) + 4)) = v17 - 256;
-    *(_WORD *)(SF_DRAFT_PTR(uint32, 0x80121FA8u)[0]) = 0;
-    *SF_DRAFT_PTR(_WORD, (SF_DRAFT_PTR(uint32, 0x80121FA8u)[0] + 2)) = 4096;
-    result = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x80121F98u)));
-    *SF_DRAFT_PTR(_WORD, (SF_DRAFT_PTR(uint32, 0x80121FA8u)[0] + 4)) = 0;
-    return sf_draft_guest_address(result);
+        w_u32(0x80121FA0u + offset, 4u);
+        for (vertex = 0u; vertex < 4u; ++vertex)
+            w_u32(0x80121FB4u + offset + vertex * 4u, 0x80121FC4u + (uint32)index * 32u + vertex * 8u);
+        w_u32(0x80121FA8u + offset, row + 12u);
+        normal = r_u32(0x80121FA8u + offset);
+        w_u32(0x80121FA4u + offset, 0x80116850u + (uint32)index);
+        w_u16(normal + 6u, 0u);
+        w_u8(r_u32(0x80121FA4u + offset), 0u);
+        w_u32(0x80121F98u + offset, index - 1 < 0 ? 0u : 0x80121F6Cu + offset);
+        w_u32(0x80121F9Cu + offset, index + 1 > 0 ? 0u : 0x80121FC4u + offset);
+        offset += 44u;
+        row += 44u;
+        ++index;
+    } while (index <= 0);
+
+    state = r_u32(actor + 12u);
+    x = r_u32(state);
+    y = r_u32(state + 4u);
+    z = r_u32(state + 8u);
+    fourth = r_u32(state + 12u);
+    (void)y;
+    (void)fourth;
+    state = r_u32(r_u32(actor + 12u) + 408u);
+    coordinate = r_u32(0x80121FB4u);
+    height = r_u32(state + 184u);
+    /* Reload each vertex pointer in the original store order */
+    w_u16(coordinate, (uint16)(x - 256u));
+    w_u16(r_u32(0x80121FB4u) + 2u, (uint16)height);
+    w_u16(r_u32(0x80121FB4u) + 4u, (uint16)(z - 256u));
+    w_u16(r_u32(0x80121FB8u), (uint16)(x - 256u));
+    w_u16(r_u32(0x80121FB8u) + 2u, (uint16)height);
+    w_u16(r_u32(0x80121FB8u) + 4u, (uint16)(z + 256u));
+    w_u16(r_u32(0x80121FBCu), (uint16)(x + 256u));
+    w_u16(r_u32(0x80121FBCu) + 2u, (uint16)height);
+    w_u16(r_u32(0x80121FBCu) + 4u, (uint16)(z + 256u));
+    w_u16(r_u32(0x80121FC0u), (uint16)(x + 256u));
+    w_u16(r_u32(0x80121FC0u) + 2u, (uint16)height);
+    w_u16(r_u32(0x80121FC0u) + 4u, (uint16)(z - 256u));
+    w_u16(r_u32(0x80121FA8u), 0u);
+    w_u16(r_u32(0x80121FA8u) + 2u, 4096u);
+    w_u16(r_u32(0x80121FA8u) + 4u, 0u);
+    return 0x80121F98u;
 }
 
 BOOL sub_8007E314(uint8 a1)

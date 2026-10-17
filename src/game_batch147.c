@@ -40,7 +40,7 @@ void sub_8002AB34(uint32 event_address)
     switch (kind)
     {
         case 2:
-            sf_draft_call(0x8014F344u, 2u, (uint32[]){entity, (uint32)type});
+            sub_8014F344(entity, type);
             return;
         case 5:
             w_u8(entity, r_u8(entity) & 0xBFu);
@@ -55,7 +55,7 @@ void sub_8002AB34(uint32 event_address)
                 }
             }
             else
-                sf_draft_call(0x80050078u, 1u, (uint32[]){(uint32)r_s16(entity + 2u)});
+                sub_80050078(r_s16(entity + 2u));
             return;
         case 6:
             w_u8(entity, r_u8(entity) | 0x40u);
@@ -78,7 +78,7 @@ void sub_8002AB34(uint32 event_address)
             position[2] = r_u32(node + 28u);
             position[1] = 0u - position[1];
             if (type == 54 || type == 83)
-                sf_draft_call(0x8004FD20u, 4u, (uint32[]){(uint32)r_s16(entity + 2u), sf_draft_guest_address(position), type == 54 ? 3072u : 4096u, type == 54 ? 1u : 2u});
+                sub_8004FD20(r_s16(entity + 2u), sf_draft_guest_address(position), type == 54 ? 3072 : 4096, type == 54 ? 1 : 2);
             return;
         default:
             return;
@@ -113,15 +113,15 @@ void sub_8002AD54(uint32 event_address)
     switch (kind)
     {
         case 2:
-            sf_draft_call(0x8014F400u, 1u, (uint32[]){entity});
+            sub_8014F400(entity);
             return;
         case 5:
             w_u8(entity, r_u8(entity) & 0xBFu);
-            sf_draft_call(0x80029F34u, 2u, (uint32[]){1u, entity});
+            sub_80029F34(1, entity);
             return;
         case 6:
             w_u8(entity, r_u8(entity) | 0x40u);
-            sf_draft_call(0x80029EF4u, 3u, (uint32[]){1u, type == 47 ? 38u : 24u, entity});
+            sub_80029EF4(1, type == 47 ? 38u : 24u, entity);
             goto NOTIFY;
         case 10:
             if (!(r_u8(entity) & 0x40u))
@@ -136,7 +136,7 @@ void sub_8002AD54(uint32 event_address)
             if (sub_800EC8F4() & 1u)
             {
                 effect = r_u32(0x8010B754u + 4u * ((r_u32(0x80116A88u) ^ 1u) & 1u));
-                sf_draft_call(0x8005123Cu, 3u, (uint32[]){sf_draft_guest_address(position), 16u, effect});
+                sub_8005123C(sf_draft_guest_address(position), 16, (sint32)effect);
             }
         NOTIFY:
             identity = r_s16(entity + 2u);
@@ -220,7 +220,7 @@ void sub_800912A4(uint32 event_address)
     switch (kind)
     {
         case 2:
-            sf_draft_call(0x8015037Cu, 2u, (uint32[]){entity, (uint32)type});
+            sub_8015037C(entity, type);
             return;
         case 5:
             sub_80073DF8((sint32)entity);
@@ -233,7 +233,7 @@ void sub_800912A4(uint32 event_address)
         case 10:
         CHECK_TYPE_65:
             if (type == 65)
-                sf_draft_call(0x8002AD54u, 1u, (uint32[]){event_address});
+                sub_8002AD54(event_address);
             return;
         case 18:
             if (type == 65)
@@ -243,7 +243,7 @@ void sub_800912A4(uint32 event_address)
             if (!(flags & 0x20u))
             {
                 sub_80015364(20u, 3u, r_s16(entity + 2u), (sint32)r_u32(0x80116AB0u), 0, 0, 0, 0);
-                sf_draft_call(0x8008C358u, 2u, (uint32[]){(uint32)r_s16(entity + 2u), 4u});
+                sub_8008C358(r_s16(entity + 2u), 4);
             }
             return;
         case 19:
@@ -254,7 +254,7 @@ void sub_800912A4(uint32 event_address)
             if (!(flags & 0x20u))
             {
                 sub_80015364(25u, 3u, r_s16(entity + 2u), (sint32)r_u32(0x80116AB0u), 0, 0, 0, 0);
-                sf_draft_call(0x8008C464u, 1u, (uint32[]){(uint32)r_s16(entity + 2u)});
+                sub_8008C464(r_s16(entity + 2u));
             }
             return;
         case 21:
@@ -581,7 +581,7 @@ void sub_8008EDEC(uint32 event_address)
     switch (kind)
     {
         case 2:
-            sf_draft_call(0x8014F04Cu, 2u, (uint32[]){entity, (uint32)type});
+            sub_8014F04C(entity, type);
             return;
         case 5:
             if (!(r_u8(entity + 1u) & 0x80u))
@@ -604,7 +604,7 @@ void sub_8008EDEC(uint32 event_address)
             if (r_u8(model + 10u) & 8u)
             {
                 sub_800D8F60((sint32)model);
-                sf_draft_call(0x800CD1ECu, 1u, &entity);
+                sub_800CD1EC(entity);
             }
             else
             {
@@ -615,7 +615,7 @@ void sub_8008EDEC(uint32 event_address)
         case 18:
             flags = r_u8(entity);
             if (flags & 0x10u)
-                sf_draft_call(0x8008C358u, 2u, (uint32[]){(uint32)(sint32)r_s16(entity + 2u), 3u});
+                sub_8008C358(r_s16(entity + 2u), 3);
             else if (!(flags & 0x20u) && type != 97 && type != 84)
                 sub_80015364(24u, 3u, r_s16(entity + 2u), (sint32)r_u32(0x80116AB0u), 0, 0, 0, 0);
             return;
@@ -624,7 +624,7 @@ void sub_8008EDEC(uint32 event_address)
             if (!(flags & 0x20u))
             {
                 if (flags & 0x10u)
-                    sf_draft_call(0x8008C464u, 1u, (uint32[]){(uint32)(sint32)r_s16(entity + 2u)});
+                    sub_8008C464(r_s16(entity + 2u));
                 else if (type != 97 && type != 84)
                     sub_80015364(25u, 3u, r_s16(entity + 2u), (sint32)r_u32(0x80116AB0u), 0, 0, 0, 0);
             }
@@ -1117,10 +1117,8 @@ sint32 sub_80092590(void)
     w_u16(0x80121976u, energy);
     for (index = 0u; index < 26u; ++index)
     {
-        /* Both original LWL/LWR and SWL/SWR accesses cover the same aligned word */
+        /* Copy each aligned word once */
         value = r_u32(0x8012F0B0u + 4u * index);
-        value = r_u32(0x8012F0B0u + 4u * index);
-        w_u32(0x801218C8u + 4u * index, value);
         w_u32(0x801218C8u + 4u * index, value);
     }
     value = r_u32(0x80116A88u);
@@ -1644,8 +1642,8 @@ uint32 sub_80021FC4(void)
     sub_80018430(camera, sf_draft_guest_address(&model));
     if (camera == 0)
     {
-        /* TODO Recover meaningful unwritten model at original SP+10 */
-        sf_draft_unbound_stack_field(0x80021FC4u, 0x10u);
+        /* TODO Bind the original unwritten model output */
+        model = sf_native_overlay_camera_input();
     }
     for (index = 0; index < 13u; ++index)
         sub_800C7BF8((sint32)model, 0x80130D38u + 32u * index);
@@ -1854,4 +1852,99 @@ uint32 sf_subway_80146DA0(uint32 entity)
     slot = ((flags & 3u) + 1u) & 3u;
     w_u8(0x80149B00u, (flags & 0xFCu) | slot);
     return slot;
+}
+
+uint32 sub_800861AC(uint16 item, uint8 enabled);
+
+sint32 sub_80017D78(void)
+{
+    uint32 callback, text, handle;
+    FUNCTION_MARKER(0x80017D78u, "SCUS_942.40");
+    callback = r_u32(0x80115CC4u);
+    text = callback ? sf_draft_call(callback, 0u, NULL) : 0u;
+    if (!text)
+        return 0;
+    handle = (uint16)sub_80085D04(text, 100);
+    if (handle == 0xFFFFu)
+        return 0xFFFF;
+    return (sint32)sub_800861AC((uint16)handle, 1u);
+}
+
+uint32 sf_subway_80148590(void)
+{
+    FUNCTION_MARKER(0x80148590u, "SUBWAY.OVL");
+    sub_8001747C(0u);
+    return r_u32(0x80116250u);
+}
+
+uint32 sub_80060334(void)
+{
+    uint32 selected = 0u, table = 0u, entity, state, flags, result;
+    sint32 index = 0, identity = -1, best = 0, score;
+    FUNCTION_MARKER(0x80060334u, "SCUS_942.40");
+    w_u16(SF_DRAFT_GP + 3238u, 0u);
+    do
+    {
+        identity = r_s32(0x8012F120u + 4u * (uint32)index);
+        if (identity >= 0)
+        {
+            w_u16(SF_DRAFT_GP + 3238u, (uint16)(index + 1));
+            break;
+        }
+        ++index;
+    } while (index < 6);
+    result = (uint32)identity << 2;
+    if (identity >= 0)
+    {
+        table = r_u32(0x80115CCCu);
+        do
+        {
+            entity = r_u32(table + 76u * (uint32)identity + 52u);
+            if (r_s16(r_u32(entity + 24u) + 8u) == -1 && r_u8(entity + 34u) != 8u && !(r_u8(r_u32(entity + 8u) + 8u) & 64u) && identity != r_s16(r_u32(r_u32(0x80116B9Cu) + 20u)))
+            {
+                state = r_u32(entity + 28u);
+                flags = r_u32(state + 32u);
+                score = r_s16(state + 44u);
+                if (flags & 32u)
+                    score += 100;
+                if (best < score)
+                {
+                    best = score;
+                    selected = entity;
+                }
+            }
+            index = r_s16(SF_DRAFT_GP + 3238u);
+            identity = -1;
+            while (index < 6)
+            {
+                identity = r_s32(0x8012F120u + 4u * (uint32)index);
+                if (identity >= 0)
+                {
+                    w_u16(SF_DRAFT_GP + 3238u, (uint16)(index + 1));
+                    break;
+                }
+                ++index;
+            }
+            result = (uint32)identity << 2;
+        } while (identity >= 0);
+    }
+    if (selected)
+    {
+        w_u8(r_u32(selected + 28u) + 65u, 0u);
+        if (r_u32(r_u32(selected + 28u) + 32u) & 32u)
+            return sub_8005FBCC(selected);
+        result = r_u8(selected + 35u) | 2u;
+        w_u8(selected + 35u, (uint8)result);
+    }
+    return result;
+}
+
+uint32 sub_800818A0(uint32 actor)
+{
+    uint32 result;
+    FUNCTION_MARKER(0x800818A0u, "SCUS_942.40");
+    result = r_u8(actor + 35u) & 1u;
+    if (!result)
+        return (uint32)sub_80081790(r_s16(actor + 2u), 0);
+    return result;
 }

@@ -50,27 +50,26 @@ sint32 sub_80018C0C(sint32 a1, sint32 a2, sint32 a3, sint32 a4, sint32 a9)
     return (uint8)result;
 }
 
-sint32 sub_8006590C(sint32 a1)
+sint32 sub_8006590C(sint32 actor)
 {
+    uint32 index = 0u, cursor = 0x8012F120u;
+    sint32 slot = -1, actor_id;
     FUNCTION_MARKER(0x8006590Cu, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-    int v1;
-    int v2;
-    int *v3;
-    v1 = -1;
-    v2 = 0;
-    v3 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x8012F120u)));
-    while (*v3 >= 0)
+    for (;;)
     {
-        ++v2;
-        ++v3;
-        if (v2 >= 6)
-            goto LABEL_5;
+        if (r_s32(cursor) < 0)
+        {
+            slot = (sint32)index;
+            break;
+        }
+        ++index;
+        cursor += 4u;
+        if (index >= 6u)
+            break;
     }
-    v1 = v2;
-LABEL_5:
-    SF_DRAFT_PTR(uint32, 0x8012F120u)[v1] = *SF_DRAFT_PTR(__int16, (a1 + 2));
-    return sub_800654F4(a1, v1);
+    actor_id = r_s16((uint32)actor + 2u);
+    w_u32(0x8012F120u + ((uint32)slot << 2), (uint32)actor_id);
+    return sub_800654F4(actor, slot);
 }
 
 sint32 sub_80081DBC(uint32 element)
@@ -146,41 +145,39 @@ sint32 sub_800826C0(void)
     return result;
 }
 
-sint32 sub_80073CD8(sint32 a1, sint8 a2, sint32 a3, sint8 a4)
+sint32 sub_80073CD8(sint32 object, sint8 category, sint32 context, sint8 option)
 {
-    uint32 request[5];
+    uint32 request[5] = {0u};
+    uint8 *fields = (uint8 *)request;
     FUNCTION_MARKER(0x80073CD8u, "SCUS_942.40");
-    request[0] = (uint32)a1;
-    request[1] = 2u | ((uint32)(uint8)a2 << 8) | ((uint32)((uint8)a4 != 0) << 17);
-    /* TODO Original bytes9-11 are unwritten padding; native padding is zero */
-    request[2] = 0u;
-    request[3] = (uint32)a3;
+    request[0] = (uint32)object;
+    fields[5] = (uint8)category;
+    fields[4] = 2u;
+    fields[6] = (uint8)(2u * ((uint8)option != 0u));
+    fields[7] = 0u;
+    request[3] = (uint32)context;
+    fields[8] = 0u;
     request[4] = 0u;
+    /* Native request padding is zero-initialized */
     sub_80073B78(sf_draft_guest_address(request), 0x80128E7Cu);
     return 1;
 }
 
-sint32 sub_80073D30(sint32 a1, sint8 a2, sint32 a3, sint8 a4)
+sint32 sub_80073D30(sint32 object, sint8 category, sint32 context, sint8 option)
 {
+    uint32 request[5] = {0u};
+    uint8 *fields = (uint8 *)request;
     FUNCTION_MARKER(0x80073D30u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-    int v5;
-    char v6;
-    char v7;
-    char v8;
-    char v9;
-    char v10;
-    int v11;
-    int v12;
-    v5 = a1;
-    v7 = a2;
-    v6 = 2;
-    v8 = 2 * (a4 != 0);
-    v9 = 0;
-    v11 = a3;
-    v10 = 0;
-    v12 = 0;
-    sub_80073B78(sf_draft_guest_address(&v5), (*SF_DRAFT_PTR(uint32, 0x80128E80u)));
+    request[0] = (uint32)object;
+    fields[5] = (uint8)category;
+    fields[4] = 2u;
+    fields[6] = (uint8)(2u * ((uint8)option != 0u));
+    fields[7] = 0u;
+    request[3] = (uint32)context;
+    fields[8] = 0u;
+    request[4] = 0u;
+    /* Native request padding is zero-initialized */
+    sub_80073B78(sf_draft_guest_address(request), 0x80128E80u);
     return 1;
 }
 
@@ -346,24 +343,16 @@ sint32 sub_80022940(sint32 a1)
     return v3;
 }
 
-sint32 sub_800828A4(uint32 a1)
+void sub_800828A4(uint32 a1)
 {
     FUNCTION_MARKER(0x800828A4u, "SCUS_942.40");
     uint32 node = r_u32(a1);
-    sint32 result;
-    if (!node)
-    {
-        /* TODO Empty list returns incoming v0 without a native carrier */
-        fprintf(stderr, "TODO 800828A4: Empty-list return carrier unavailable\n");
-        abort();
-    }
-    do
+    while (node != 0u)
     {
         uint32 next = r_u32(node + 8u);
-        result = (sint32)sub_800DE6E0(a1, node);
+        sub_800DE6E0(a1, node);
         node = next;
-    } while (node);
-    return result;
+    }
 }
 
 BOOL sub_80039FDC(sint32 a1)
@@ -668,7 +657,7 @@ uint32 sub_800CB61C(void)
     int i;
     int *result;
     v0 = 0;
-    v1 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x8012AE50u)));
+    v1 = SF_DRAFT_PTR(int, 0x8012AE50u);
     for (i = 0;; i += 43)
     {
         result = v1;
@@ -906,9 +895,8 @@ BOOL sub_80035638(sint32 a1)
 void sub_800CC700(void)
 {
     FUNCTION_MARKER(0x800CC700u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-    *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 2152)) = (*SF_DRAFT_PTR(uint32, 0x80131218u));
-    sub_800CC678((*SF_DRAFT_PTR(uint32, 0x80131218u)), 150);
+    w_u32(SF_DRAFT_GP + 2152u, 0x80131218u);
+    sub_800CC678((sint32)0x80131218u, 150);
 }
 
 sint32 sub_800C5D68(void)

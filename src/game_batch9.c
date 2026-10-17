@@ -5,11 +5,11 @@ __declspec(noreturn) void sf_draft_unbound_stack_field(uint32 function, uint32 o
 #include "game_draft.h"
 /* TODO Resolve exact missing SDK declarations and adapters */
 
-extern uint32 sub_8005DC08();
+extern uint32 sub_8005DC08(uint32 entity, uint32 direction);
 
 extern sint32 sub_800E95D4(sint32 light, uint32 descriptor);
 
-extern uint32 sub_800E9CA4();
+extern uint32 sub_800E9CA4(uint32 source_ot, uint32 destination_ot);
 
 /* TODO Integrate guest pointer and missing SDK adapters before use */
 
@@ -73,11 +73,6 @@ uint32 sub_80080930(uint8 a1)
     int v56;
     int v57;
     _DWORD *v58;
-    int v59;
-    int v60;
-    int v61;
-    int v62;
-    int v63;
     __int16 v64;
     bool v65;
     int v66;
@@ -91,41 +86,21 @@ uint32 sub_80080930(uint8 a1)
     char v74;
     int v75;
     int v76 = SF_DRAFT_GP;
-    int v77;
-    int v78;
-    int v79;
 
-    int v81;
-    int v82;
-    int v83;
-    __int16 v84;
-    __int16 v85;
-    __int16 v86;
-    __int16 v87;
-    __int16 v88;
-    __int16 v89;
-    __int16 v90;
-    __int16 v91;
-    __int16 v92;
-    sint16 matrix_output[9];
-    __int16 v102;
-    __int16 v103;
-    __int16 v104;
-    __int16 v105;
-    __int16 v106;
-    __int16 v107;
-    __int16 v108;
-    __int16 v109;
-    __int16 v110;
-    int v111;
-    int v112;
-    int v113;
-    int v114;
-    int v115;
-    int v116;
-    int v117;
-    int v118;
-    int v119;
+    sint32 player_position[3];
+    sint32 vector[3];
+    sint16 camera_rotation[9];
+    uint32 camera_translation[3];
+    uint32 camera_slot;
+    uint32 element;
+
+    struct
+    {
+        sint16 m[9];
+        uint16 padding;
+        sint32 translation[3];
+    } full_matrix = {0}, horizontal_matrix = {0};
+
     int v120;
     char v121;
 
@@ -138,15 +113,15 @@ uint32 sub_80080930(uint8 a1)
     if (a1)
         *SF_DRAFT_PTR(_BYTE, (v3 + 1056)) = 1;
     v9 = *SF_DRAFT_PTR(_DWORD, (76 * (*SF_DRAFT_PTR(uint32, 0x80116AB0u)) + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52));
-    v77 = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v9 + 8)) + 12)) + 20));
-    v78 = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v9 + 8)) + 12)) + 24));
-    v10 = v78;
+    player_position[0] = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v9 + 8)) + 12)) + 20));
+    player_position[1] = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v9 + 8)) + 12)) + 24));
+    v10 = player_position[1];
     v11 = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v9 + 8)) + 12));
     ++*SF_DRAFT_PTR(_DWORD, (v3 + 1052));
     v12 = *SF_DRAFT_PTR(_DWORD, (v11 + 28));
     v13 = *SF_DRAFT_PTR(uint8, (v3 + 1056));
-    v78 = -v10;
-    v79 = v12;
+    player_position[1] = (sint32)(0u - (uint32)v10);
+    player_position[2] = v12;
     if (v13)
     {
         for (i = 0; i < *SF_DRAFT_PTR(sint32, (v3 + 3400)); ++i)
@@ -183,13 +158,13 @@ uint32 sub_80080930(uint8 a1)
         v20 = SF_DRAFT_PTR(_DWORD, r_u32((*SF_DRAFT_PTR(_DWORD, (60 * v5 + v18)) + 16)));
         v21 = SF_DRAFT_PTR(_DWORD, r_u32((*SF_DRAFT_PTR(_DWORD, v19) + 16)));
         v22 = 0;
-        if (v77 >= (sint32)*v20 && v77 < (sint32)v20[4] && v79 >= (sint32)v20[2])
-            v22 = v79 < (sint32)v20[6];
+        if (player_position[0] >= (sint32)*v20 && player_position[0] < (sint32)v20[4] && player_position[2] >= (sint32)v20[2])
+            v22 = player_position[2] < (sint32)v20[6];
         v23 = 0;
-        if (v77 >= (sint32)*v21)
+        if (player_position[0] >= (sint32)*v21)
         {
             v24 = v22;
-            if (v77 >= (sint32)v21[4] || (v24 = v22, v79 < (sint32)v21[2]))
+            if (player_position[0] >= (sint32)v21[4] || (v24 = v22, player_position[2] < (sint32)v21[2]))
             {
             LABEL_25:
                 if (!v24)
@@ -205,7 +180,7 @@ uint32 sub_80080930(uint8 a1)
                 }
                 goto LABEL_31;
             }
-            v23 = v79 < (sint32)v21[6];
+            v23 = player_position[2] < (sint32)v21[6];
         }
         v24 = v22;
         goto LABEL_25;
@@ -305,12 +280,12 @@ LABEL_31:
                     v52 = SF_DRAFT_PTR(_DWORD, r_u32((v51 + 8)));
                     if (!v52)
                         continue;
-                    v81 = *SF_DRAFT_PTR(_DWORD, (v52[3] + 20));
-                    v82 = *SF_DRAFT_PTR(_DWORD, (v52[3] + 24));
+                    vector[0] = *SF_DRAFT_PTR(_DWORD, (v52[3] + 20));
+                    vector[1] = *SF_DRAFT_PTR(_DWORD, (v52[3] + 24));
                     v53 = *SF_DRAFT_PTR(_DWORD, (v52[3] + 28));
-                    v82 = -v82;
-                    v83 = v53;
-                    v54 = sub_8007FFD0(sf_draft_guest_address(&v77), sf_draft_guest_address(&v81));
+                    vector[1] = (sint32)(0u - (uint32)vector[1]);
+                    vector[2] = v53;
+                    v54 = sub_8007FFD0(sf_draft_guest_address(&player_position[0]), sf_draft_guest_address(&vector[0]));
                     if (*SF_DRAFT_PTR(_BYTE, (v51 + 33)))
                         v55 = 32 * *SF_DRAFT_PTR(uint8, (v51 + 33));
                     else
@@ -340,61 +315,37 @@ LABEL_31:
         v58 = SF_DRAFT_PTR(_DWORD, r_u32((v120 + 140)));
         if (v58)
         {
-            v102 = **(_WORD **)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u)));
-            v59 = (0u - *SF_DRAFT_PTR(uint16, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 2)));
-            v103 = (0u - *SF_DRAFT_PTR(_WORD, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 2)));
-            v104 = *SF_DRAFT_PTR(_WORD, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 4));
-            v60 = (0u - *SF_DRAFT_PTR(uint16, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 6)));
-            v105 = (0u - *SF_DRAFT_PTR(_WORD, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 6)));
-            v106 = *SF_DRAFT_PTR(_WORD, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 8));
-            v61 = (0u - *SF_DRAFT_PTR(uint16, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 10)));
-            v107 = (0u - *SF_DRAFT_PTR(_WORD, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 10)));
-            v108 = *SF_DRAFT_PTR(_WORD, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 12));
-            v62 = (0u - *SF_DRAFT_PTR(uint16, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 14)));
-            v109 = (0u - *SF_DRAFT_PTR(_WORD, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 14)));
-            v110 = *SF_DRAFT_PTR(_WORD, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 16));
-            v111 = *SF_DRAFT_PTR(_DWORD, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 20));
-            v112 = (0u - *SF_DRAFT_PTR(_DWORD, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 24)));
-            v63 = *SF_DRAFT_PTR(_DWORD, (*(_DWORD *)(*SF_DRAFT_PTR(uint32, r_u32(0x80115D84u))) + 28));
-            v114 = (__int16)v59;
-            v115 = v106;
-            v116 = (__int16)v62;
-            v81 = -v102;
-            v82 = -(__int16)v60;
-            v83 = -v108;
-            v117 = -v104;
-            v118 = -(__int16)v61;
-            v119 = -v110;
-            v84 = -v102;
-            v87 = -(__int16)v60;
-            v90 = -v108;
-            v85 = v59;
-            v88 = v106;
-            v91 = v62;
-            v113 = v63;
-            v86 = -v104;
-            v89 = -(__int16)v61;
-            v92 = -v110;
-            if ((_WORD)v60)
+            camera_slot = r_u32(0x80115D84u);
+            for (element = 0u; element < 9u; ++element)
             {
-                v82 = 0;
-                sub_800C720C(sf_draft_guest_address(&v81), sf_draft_guest_address(&v81));
+                uint32 value = r_u16(r_u32(r_u32(camera_slot)) + 2u * element);
+                if (element & 1u)
+                    value = 0u - value;
+                camera_rotation[element] = (sint16)value;
             }
-            v115 = 4096;
-            matrix_output[4] = 4096;
-            v118 = 0;
-            v114 = 0;
-            v116 = 0;
-            matrix_output[1] = 0;
-            matrix_output[7] = 0;
-            matrix_output[5] = 0;
-            v117 = -v83;
-            v119 = v81;
-            matrix_output[0] = v81;
-            matrix_output[3] = v82;
-            matrix_output[6] = v83;
-            matrix_output[2] = -(__int16)v83;
-            matrix_output[8] = v81;
+            camera_translation[0] = r_u32(r_u32(r_u32(camera_slot)) + 20u);
+            camera_translation[1] = 0u - r_u32(r_u32(r_u32(camera_slot)) + 24u);
+            camera_translation[2] = r_u32(r_u32(r_u32(camera_slot)) + 28u);
+            for (element = 0u; element < 9u; ++element)
+                full_matrix.m[element] = (sint16)((element % 3u == 1u) ? camera_rotation[element] : -camera_rotation[element]);
+            vector[0] = -camera_rotation[0];
+            vector[1] = -camera_rotation[3];
+            vector[2] = -camera_rotation[6];
+            if (vector[1])
+            {
+                vector[1] = 0;
+                sub_800C720C(sf_draft_guest_address(vector), sf_draft_guest_address(vector));
+            }
+            horizontal_matrix.m[0] = (sint16)vector[0];
+            horizontal_matrix.m[1] = 0;
+            horizontal_matrix.m[2] = (sint16)(0u - (uint32)vector[2]);
+            horizontal_matrix.m[3] = (sint16)vector[1];
+            horizontal_matrix.m[4] = 4096;
+            horizontal_matrix.m[5] = 0;
+            horizontal_matrix.m[6] = (sint16)vector[2];
+            horizontal_matrix.m[7] = 0;
+            horizontal_matrix.m[8] = (sint16)vector[0];
+            /* The callee toggles and restores the unused translation Y */
             do
             {
                 v64 = *SF_DRAFT_PTR(_WORD, (*v58 + 20));
@@ -409,35 +360,37 @@ LABEL_31:
                     {
                         v68 = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12));
                         if (*SF_DRAFT_PTR(_DWORD, (v68 + 32)))
-                            goto LABEL_98;
-                        *SF_DRAFT_PTR(_WORD, v68) = v84;
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 2)) = -v85;
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 4)) = v86;
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 6)) = -v87;
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 8)) = v88;
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 10)) = -v89;
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 12)) = v90;
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 14)) = -v91;
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 16)) = v92;
+                        {
+                            sub_800DC0B8(v68, 0, sf_draft_guest_address(&full_matrix));
+                            goto LABEL_99;
+                        }
+                        *SF_DRAFT_PTR(_WORD, v68) = full_matrix.m[0];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 2)) = -full_matrix.m[1];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 4)) = full_matrix.m[2];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 6)) = -full_matrix.m[3];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 8)) = full_matrix.m[4];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 10)) = -full_matrix.m[5];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 12)) = full_matrix.m[6];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 14)) = -full_matrix.m[7];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 16)) = full_matrix.m[8];
                     }
                     else if ((*SF_DRAFT_PTR(_BYTE, (v67 + 32)) & 0x20) != 0)
                     {
                         v68 = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12));
                         if (*SF_DRAFT_PTR(_DWORD, (v68 + 32)))
                         {
-                        LABEL_98:
-                            sub_800DC0B8(v68, 0, sf_draft_guest_address(matrix_output));
+                            sub_800DC0B8(v68, 0, sf_draft_guest_address(&horizontal_matrix));
                             goto LABEL_99;
                         }
-                        *SF_DRAFT_PTR(_WORD, v68) = matrix_output[0];
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 2)) = -matrix_output[1];
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 4)) = matrix_output[2];
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 6)) = -matrix_output[3];
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 8)) = matrix_output[4];
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 10)) = -matrix_output[5];
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 12)) = matrix_output[6];
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 14)) = -matrix_output[7];
-                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 16)) = matrix_output[8];
+                        *SF_DRAFT_PTR(_WORD, v68) = horizontal_matrix.m[0];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 2)) = -horizontal_matrix.m[1];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 4)) = horizontal_matrix.m[2];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 6)) = -horizontal_matrix.m[3];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 8)) = horizontal_matrix.m[4];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 10)) = -horizontal_matrix.m[5];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 12)) = horizontal_matrix.m[6];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 14)) = -horizontal_matrix.m[7];
+                        *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v67 + 8)) + 12)) + 16)) = horizontal_matrix.m[8];
                     }
                 }
             LABEL_99:
@@ -446,7 +399,7 @@ LABEL_31:
         }
         for (ii = 0; ii < *SF_DRAFT_PTR(sint32, (v3 + 1028)); ++ii)
         {
-            v70 = SF_DRAFT_PTR(int, SF_DRAFT_PTR(uint32, 0x8012FD70u)[ii]);
+            v70 = SF_DRAFT_PTR(int, 0x8012FD70u + 4u * (uint32)ii);
             v71 = *(__int16 *)v70;
             v72 = *SF_DRAFT_PTR(_DWORD, (76 * v71 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52));
             v73 = SF_DRAFT_PTR(_DWORD, r_u32((v72 + 8)));
@@ -477,7 +430,7 @@ LABEL_31:
                 {
                     sub_800C8218(v120, sf_draft_guest_address(v73));
                     if ((*SF_DRAFT_PTR(_BYTE, (v72 + 35)) & 8) != 0)
-                        *SF_DRAFT_PTR(_BYTE, (v72 + 35)) = *SF_DRAFT_PTR(_BYTE, (v72 + 35)) & 0xF5 | 2;
+                        *SF_DRAFT_PTR(_BYTE, (v72 + 35)) = *SF_DRAFT_PTR(_BYTE, (v72 + 35)) & 0xF7 | 2;
                 }
             }
         }
@@ -692,6 +645,12 @@ sint32 sub_8005DE18(sint32 a1)
             else
                 v29 = v28 >> 12;
             v73 = v29;
+            /* The original Y prediction feeds only an unused local */
+            {
+                sint32 motion_y = r_s32(r_u32((uint32)a1 + 12u) + 84u);
+                sint32 predicted_y = motion_y < 0 ? sf_5de18_negative_shift12(motion_y) : motion_y >> 12;
+                uint32 position_y = r_u32(r_u32((uint32)a1 + 12u) + 68u);
+            }
             v30 = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (a1 + 12)) + 88));
             v31 = v30 >> 12;
             if (v30 < 0)
@@ -766,12 +725,11 @@ sint32 sub_8005DE18(sint32 a1)
                 v42[18] = v64;
                 v42[19] = v65;
                 v42[20] = v67;
-                v42[21] = (sf_draft_unbound_stack_field(0x8005DE18u, 0x1Cu), 0u);
+                /* Route geometry consumes XYZ; preserve endpoint padding */
                 v43 = SF_DRAFT_PTR(_DWORD, r_u32((*SF_DRAFT_PTR(_DWORD, (a1 + 12)) + 408)));
                 v43[22] = v69;
                 v43[23] = v70;
                 v43[24] = v71;
-                v43[25] = (sf_draft_unbound_stack_field(0x8005DE18u, 0x2Cu), 0u);
                 v44 = (*SF_DRAFT_PTR(uint32, 0x8011E660u));
                 *SF_DRAFT_PTR(_DWORD, (v3 + 4)) = 0;
                 *SF_DRAFT_PTR(_DWORD, v3) = (uint32)v69 - (uint32)v44;
@@ -868,7 +826,7 @@ LABEL_82:
                             v58 = *SF_DRAFT_PTR(__int16, (20u * *SF_DRAFT_PTR(_DWORD, (76u * (uint32)v57 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)))) + (*SF_DRAFT_PTR(uint32, 0x80116B98u))));
                         if (v58 != 53)
                             goto LABEL_102;
-                        if (*((__int16 *)v52 + 1) != (*SF_DRAFT_PTR(uint32, 0x80116AB0u)))
+                        if (r_s16(sf_draft_guest_address(v52) + 2u) != r_s32(0x80116AB0u))
                         {
                             if (!(*SF_DRAFT_PTR(uint16, 0x80130C88u)))
                             {
@@ -926,9 +884,6 @@ LABEL_82:
         volatile sint16 unused_x = r_s16(r_u32(r_u32((uint32)a1 + 8u) + 12u) + 4u);
         volatile sint16 unused_y = r_s16(r_u32(r_u32((uint32)a1 + 8u) + 12u) + 10u);
         volatile sint16 unused_z = r_s16(r_u32(r_u32((uint32)a1 + 8u) + 12u) + 16u);
-        (void)unused_x;
-        (void)unused_y;
-        (void)unused_z;
     }
     if (v5 == 7 && (*SF_DRAFT_PTR(_DWORD, r_u32((a1 + 16))) & 2) != 0 && (v26 & 0x400) == 0 && !*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (a1 + 28)) + 60)))
     {
@@ -954,9 +909,9 @@ LABEL_124:
         if ((((_BYTE)(*SF_DRAFT_PTR(uint32, 0x80116A88u)) + 4 * (uint8)*SF_DRAFT_PTR(_WORD, (a1 + 2))) & 0x1F) == 0)
         {
             if ((*SF_DRAFT_PTR(uint16, 0x80130C88u)) == 9)
-                return (sint32)sf_draft_call(0x8014AC70u, 0u, NULL);
+                return (sint32)sf_draft_call(0x8014AC70u, 1u, (const uint32[]){(uint32)(sint32)r_s16((uint32)a1 + 2u)});
             else
-                return (sint32)sf_draft_call(0x8014AB64u, 0u, NULL);
+                return (sint32)sf_draft_call(0x8014AB64u, 1u, (const uint32[]){(uint32)(sint32)r_s16((uint32)a1 + 2u)});
         }
     }
     return result;
@@ -975,18 +930,132 @@ extern void sf_draft_geometry_800D0058_stage5(sint32 input1, sint32 input2, sint
 
 // FUNCTION_MARKER 0x800D0058u 0x800d0058
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-static void sf_d0058_candidate_overflow(void)
+typedef struct SfModelRenderCandidateView
 {
-    /* TODO Recover original candidate depth writes overlapping adjacent locals */
-    fprintf(stderr, "TODO 800D0058 candidate depth overflow overlaps original locals\n");
+    void *words[29];
+    uint8 sizes[29];
+    uint8 *written;
+    uint8 *alternate_light;
+    char *target_light;
+    int **ring;
+    uint32 *depth_cursor;
+    uint32 *object_cursor;
+} SfModelRenderCandidateView;
+
+static uint32 sf_d0058_candidate_cursor_input(uint32 kind, uint32 index, uint16 value)
+{
+    /* TODO Resolve corrupted local cursor or caller control storage in native ABI */
+    fprintf(stderr, "TODO 800D0058 candidate cursor adapter, kind %u, index %u, value %u\n",
+        kind, index, (uint32)value);
     abort();
 }
 
-static void sf_d0058_scratch_stack_boundary(void)
+static uint32 sf_d0058_candidate_word_input(uint32 index)
 {
-    /* TODO Review the renderer ABI before removing the original scratchpad stack switch */
-    fprintf(stderr, "TODO 800D0058 scratchpad stack boundary lacks a reviewed native contract\n");
+    /* TODO Bind an unwritten working-data word consumed after candidate overflow */
+    fprintf(stderr, "TODO 800D0058 candidate working-data input, index %u\n", index);
     abort();
+}
+
+static void sf_d0058_store_depth(SfModelRenderCandidateView *view,
+    uint16 *depths, uint32 index, uint16 value)
+{
+    uint32 field, part, word;
+    if (index < 116u)
+    {
+        depths[index] = value;
+        view->written[index] = 1u;
+    }
+    if (index < 6u)
+    {
+        depths[index] = value;
+        return;
+    }
+    field = index / 4u;
+    part = index & 3u;
+    if (field >= 29u)
+    {
+        sf_d0058_candidate_cursor_input(2u, index, value);
+        return;
+    }
+    if (part >= 2u)
+        return;
+    if (field == 12u || field == 13u)
+    {
+        if (part == 0u)
+        {
+            if (field == 12u)
+                *view->alternate_light = (uint8)value;
+            else
+                *view->target_light = (char)value;
+        }
+        return;
+    }
+    if (field == 15u)
+    {
+        word = sf_draft_guest_address(*view->ring);
+        word = (word & ~(0xFFFFu << (16u * part))) | ((uint32)value << (16u * part));
+        *view->ring = SF_DRAFT_PTR(int, word);
+        return;
+    }
+    if (field == 25u || field == 27u)
+    {
+        uint32 cursor = sf_d0058_candidate_cursor_input(field == 25u ? 0u : 1u, index, value);
+        if (field == 25u)
+            *view->depth_cursor = cursor;
+        else
+            *view->object_cursor = cursor;
+        return;
+    }
+    if (view->words[field] != NULL && 2u * part < view->sizes[field])
+    {
+        uint32 size = view->sizes[field] - 2u * part;
+        if (size > 2u)
+            size = 2u;
+        memcpy((uint8 *)view->words[field] + 2u * part, &value, size);
+    }
+}
+
+static uint16 sf_d0058_read_depth(SfModelRenderCandidateView *view,
+    uint16 *depths, uint32 index)
+{
+    uint32 field = index / 4u, part = index & 3u;
+    uint16 value;
+    if (index >= 116u)
+        return (uint16)sf_d0058_candidate_word_input(index);
+    if (field == 15u && part < 2u)
+        return (uint16)(sf_draft_guest_address(*view->ring) >> (16u * part));
+    if (field < 29u && part < 2u && view->words[field] != NULL
+        && 2u * part < view->sizes[field])
+    {
+        uint32 size = view->sizes[field] - 2u * part;
+        if (size >= 2u)
+        {
+            memcpy(&value, (uint8 *)view->words[field] + 2u * part, 2u);
+            return value;
+        }
+        if (!view->written[index])
+            return (uint16)sf_d0058_candidate_word_input(index);
+        value = depths[index];
+        memcpy(&value, (uint8 *)view->words[field] + 2u * part, size);
+        return value;
+    }
+    if (!view->written[index])
+        return (uint16)sf_d0058_candidate_word_input(index);
+    return depths[index];
+}
+
+static uint32 sf_d0058_read_candidate(SfModelRenderCandidateView *view,
+    uint32 *objects, uint16 *depths, uint32 index)
+{
+    uint32 depth_index;
+    uint16 first, second;
+    if (index < 6u)
+        return objects[index];
+    depth_index = 2u * (index - 6u);
+    first = sf_d0058_read_depth(view, depths, depth_index);
+    second = sf_d0058_read_depth(view, depths, depth_index + 1u);
+    return (uint32)first | ((uint32)second << 16);
 }
 
 sint32 sub_800D0058(sint32 a1, uint32 a2, sint32 a3)
@@ -1074,8 +1143,11 @@ sint32 sub_800D0058(sint32 a1, uint32 a2, sint32 a3)
     int v88;
     int v89;
     uint32 candidates[6];
-    uint16 candidate_depths[6];
+    uint16 candidate_depths[116];
+    uint8 candidate_depth_written[116] = {0};
     uint32 depth_count = 0u;
+    uint32 object_cursor = 0u;
+    SfModelRenderCandidateView candidate_view = {0};
     uint32 v93;
     uint32 v94;
     int v95;
@@ -1091,14 +1163,65 @@ sint32 sub_800D0058(sint32 a1, uint32 a2, sint32 a3)
     uint32 v105;
     int *v106;
     __int16 v107;
-    bool v108;
-    bool v109;
+    uint8 v108;
+    uint8 v109;
     unsigned int v110;
     int v111;
     uint32 v112;
     uint16 v113;
     uint16 v115;
     int v117;
+
+    candidate_view.words[2] = &v93;
+    candidate_view.sizes[2] = sizeof(v93);
+    candidate_view.words[3] = &v94;
+    candidate_view.sizes[3] = sizeof(v94);
+    candidate_view.words[4] = &v95;
+    candidate_view.sizes[4] = sizeof(v95);
+    candidate_view.words[5] = &v96;
+    candidate_view.sizes[5] = sizeof(v96);
+    candidate_view.words[6] = &v97;
+    candidate_view.sizes[6] = sizeof(v97);
+    candidate_view.words[7] = &v98;
+    candidate_view.sizes[7] = sizeof(v98);
+    candidate_view.words[8] = &v99;
+    candidate_view.sizes[8] = sizeof(v99);
+    candidate_view.words[9] = &v100;
+    candidate_view.sizes[9] = sizeof(v100);
+    candidate_view.words[10] = &v101;
+    candidate_view.sizes[10] = sizeof(v101);
+    candidate_view.words[11] = &v102;
+    candidate_view.sizes[11] = sizeof(v102);
+    candidate_view.words[12] = &v103;
+    candidate_view.sizes[12] = sizeof(v103);
+    candidate_view.words[13] = &v104;
+    candidate_view.sizes[13] = sizeof(v104);
+    candidate_view.words[14] = &v105;
+    candidate_view.sizes[14] = sizeof(v105);
+    candidate_view.words[16] = &v107;
+    candidate_view.sizes[16] = sizeof(v107);
+    candidate_view.words[17] = &v108;
+    candidate_view.sizes[17] = sizeof(v108);
+    candidate_view.words[18] = &v109;
+    candidate_view.sizes[18] = sizeof(v109);
+    candidate_view.words[19] = &v110;
+    candidate_view.sizes[19] = sizeof(v110);
+    candidate_view.words[22] = &v111;
+    candidate_view.sizes[22] = sizeof(v111);
+    candidate_view.words[23] = &v112;
+    candidate_view.sizes[23] = sizeof(v112);
+    candidate_view.words[24] = &v113;
+    candidate_view.sizes[24] = sizeof(v113);
+    candidate_view.words[26] = &v115;
+    candidate_view.sizes[26] = sizeof(v115);
+    candidate_view.words[28] = &v117;
+    candidate_view.sizes[28] = sizeof(v117);
+    candidate_view.written = candidate_depth_written;
+    candidate_view.alternate_light = &v103;
+    candidate_view.target_light = &v104;
+    candidate_view.ring = &v106;
+    candidate_view.depth_cursor = &depth_count;
+    candidate_view.object_cursor = &object_cursor;
 
     uint32 render_scale = r_u32(0x80116458u);
     v97 = (uint16)render_scale;
@@ -1182,12 +1305,25 @@ sint32 sub_800D0058(sint32 a1, uint32 a2, sint32 a3)
                         if (v18)
                         {
                             if (v95 >= 6)
+                            {
                                 v95 = 5;
-                            candidates[v95] = (uint32)v11;
-                            ++v95;
-                            if (depth_count >= 6u)
-                                sf_d0058_candidate_overflow();
-                            candidate_depths[depth_count++] = v12 ? 200u : (uint16)v17;
+                                object_cursor = 5u;
+                            }
+                            if (object_cursor < 6u)
+                                candidates[object_cursor] = v11;
+                            else
+                            {
+                                uint32 alias = 2u * (object_cursor - 6u);
+                                sf_d0058_store_depth(&candidate_view, candidate_depths, alias, (uint16)v11);
+                                sf_d0058_store_depth(&candidate_view, candidate_depths, alias + 1u, (uint16)(v11 >> 16));
+                            }
+                            ++object_cursor;
+                            v95 = (sint32)((uint32)v95 + 1u);
+                            {
+                                uint32 written_index = depth_count++;
+                                sf_d0058_store_depth(&candidate_view, candidate_depths,
+                                    written_index, v12 ? 200u : (uint16)v17);
+                            }
                         }
                         else
                         {
@@ -1211,17 +1347,17 @@ sint32 sub_800D0058(sint32 a1, uint32 a2, sint32 a3)
             v111 = 0;
             do
             {
-                v23 = candidates[v97];
+                v23 = sf_d0058_read_candidate(&candidate_view, candidates, candidate_depths, (uint32)v97);
                 v24 = *SF_DRAFT_PTR(_DWORD, (v23 + 16));
                 v25 = SF_DRAFT_PTR(__int16, r_u32((v23 + 28)));
                 if (v96)
-                    v26 = v111 + r_s16(0x80116460u) + 2;
+                    v26 = (sint32)((uint32)v111 + (uint32)(sint32)r_s16(0x80116460u) + 2u);
                 else
-                    v26 = v111 + r_s16(0x80116460u);
+                    v26 = (sint32)((uint32)v111 + (uint32)(sint32)r_s16(0x80116460u));
                 v117 = v26;
                 v108 = 0;
                 v27 = SF_DRAFT_PTR(_DWORD, r_u32((v24 + 32)));
-                v28 = candidate_depths[v97];
+                v28 = sf_d0058_read_depth(&candidate_view, candidate_depths, (uint32)v97);
                 if (v104)
                     v108 = v24 == v105;
                 v113 = *SF_DRAFT_PTR(_WORD, (v93 + 6));
@@ -1420,7 +1556,7 @@ sint32 sub_800D0058(sint32 a1, uint32 a2, sint32 a3)
                     else
                     {
                         v77 = SF_DRAFT_PTR(uint32, 0x8012EE5Cu)[5 * v117] + 512;
-                        sf_d0058_scratch_stack_boundary();
+                        /* Renderer arguments use the ordinary C ABI */
                         sub_800CFE64(sf_draft_guest_address(v27), (sint32)(((uint32)v113 << 16) + (uint32)(sint32)(sint16)v28), v77, v23);
                     }
                     if (!v103 && !v108)
@@ -1460,9 +1596,9 @@ sint32 sub_800D0058(sint32 a1, uint32 a2, sint32 a3)
                     }
                 }
             LABEL_141:
-                result = v97 + 1 < v95;
-                v111 += 4;
-                ++v97;
+                result = (sint32)((uint32)v97 + 1u) < v95;
+                v111 = (sint32)((uint32)v111 + 4u);
+                v97 = (sint32)((uint32)v97 + 1u);
             } while (v97 < v95);
         }
         v84 = *SF_DRAFT_PTR(_DWORD, (v3 + 2276));
@@ -1476,7 +1612,7 @@ sint32 sub_800D0058(sint32 a1, uint32 a2, sint32 a3)
                 result = 2 * (*SF_DRAFT_PTR(uint32, 0x801164C4u));
                 if (r_s32(0x801164C4u) >= 10)
                     break;
-                v87 = 11 * (*SF_DRAFT_PTR(uint32, 0x801164C4u));
+                v87 = (sint32)(11u * r_u32(0x801164C4u));
                 SF_DRAFT_PTR(uint32, 0x8012FA40u)[v87] = 0;
                 v88 = *v85;
                 (*SF_DRAFT_PTR(uint32, 0x801164C4u)) = (uint32)v86 + 1u;

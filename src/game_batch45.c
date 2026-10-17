@@ -1,9 +1,7 @@
 #include "game_draft.h"
 /* TODO Resolve exact missing SDK declarations and adapters */
-extern uint32 sub_800183D4();
-extern uint32 sub_8002FF6C();
-
-extern uint32 sub_800E02DC();
+extern uint32 sub_800183D4(uint32 context, uint8 mode);
+extern uint32 sub_8002FF6C(sint32 actor);
 
 sint32 sub_800E8AC4(uint16 width, uint16 height, uint32 flags, uint8 dither, uint16 rgb24);
 extern uint32 sub_800E8D4C();
@@ -14,7 +12,6 @@ sint32 sub_800ED558(sint32 mode, uint32 result);
 
 sint32 sub_800F0654(uint32 mode);
 extern uint32 sub_800F7494();
-extern uint32 sub_800F7974();
 
 /* TODO Integrate guest pointer and missing SDK adapters before use */
 
@@ -119,41 +116,30 @@ sint32 sub_8006E150(sint32 a1, uint32 a2)
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 sint32 sub_80030DA8(sint32 a1)
 {
+    uint32 actor = (uint32)a1;
+    uint32 control, target, state;
+    sint32 distance, result;
     FUNCTION_MARKER(0x80030DA8u, "SCUS_942.40");
-    __int16 *v1;
-    int v2;
-    int v3;
-    int v4;
-    int result;
-    int v6;
-    int v7;
-    int v8;
-    int v9;
-
-    v1 = SF_DRAFT_PTR(__int16, r_u32((a1 + 20)));
-    v2 = *SF_DRAFT_PTR(_DWORD, (76 * *v1 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52));
-    if (*SF_DRAFT_PTR(_BYTE, (a1 + 34)) == 2 && *SF_DRAFT_PTR(__int16, (v2 + 2)) == (*SF_DRAFT_PTR(uint32, 0x80116AB0u)))
-    {
-        v3 = *SF_DRAFT_PTR(_DWORD, (a1 + 28));
-    }
+    control = r_u32(actor + 20u);
+    target = r_u32(r_u32(0x80115CCCu) + 76u * (uint32)r_s16(control) + 52u);
+    if (r_u8(actor + 34u) == 2 && (uint32)r_s16(target + 2u) == r_u32(0x80116AB0u))
+        state = r_u32(actor + 28u);
+    else if (r_u8(target + 34u) == 2 && (uint32)r_s16(actor + 2u) == r_u32(0x80116AB0u))
+        state = r_u32(target + 28u);
     else
     {
-        if (*SF_DRAFT_PTR(_BYTE, (v2 + 34)) != 2 || *SF_DRAFT_PTR(__int16, (a1 + 2)) != (*SF_DRAFT_PTR(uint32, 0x80116AB0u)))
-        {
-            v6 = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v2 + 8)) + 12)) + 20));
-            v7 = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v2 + 8)) + 12)) + 24));
-            v4 = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v2 + 8)) + 12)) + 28));
-            v7 = -v7;
-            v8 = v4;
-            sub_800E02DC(*SF_DRAFT_PTR(_DWORD, (a1 + 12)), sf_draft_guest_address(&v6), sf_draft_guest_address(&v9));
-            goto LABEL_9;
-        }
-        v3 = *SF_DRAFT_PTR(_DWORD, (v2 + 28));
+        uint32 position[3];
+        position[0] = r_u32(r_u32(r_u32(target + 8u) + 12u) + 20u);
+        position[1] = r_u32(r_u32(r_u32(target + 8u) + 12u) + 24u);
+        position[2] = r_u32(r_u32(r_u32(target + 8u) + 12u) + 28u);
+        position[1] = 0u - position[1];
+        sub_800E02DC(r_u32(actor + 12u), sf_draft_guest_address(position), sf_draft_guest_address(&distance));
+        goto distance_score;
     }
-    v9 = *SF_DRAFT_PTR(__int16, (v3 + 44));
-LABEL_9:
-    result = (**((__int16 **)v1 + 12) - v9) >> 5;
-    v1[26] = result;
+    distance = r_s16(state + 44u);
+distance_score:
+    result = (sint32)((uint32)r_s16(r_u32(control + 48u)) - (uint32)distance) >> 5;
+    w_u16(control + 52u, (uint16)result);
     return result;
 }
 
@@ -348,7 +334,7 @@ sint32 sub_800C2900(sint32 a1, sint16 a2)
                 result = *SF_DRAFT_PTR(char, (v5 + 16));
                 if (result != -1)
                 {
-                    sub_800F7974((*SF_DRAFT_PTR(uint8, (v5 + 2)) << 8) | *SF_DRAFT_PTR(uint8, (v5 + 5)), (*SF_DRAFT_PTR(uint8, (v5 + 17)) << 8) | *SF_DRAFT_PTR(uint8, (v5 + 8)));
+                    SsVoKeyOff((*SF_DRAFT_PTR(uint8, (v5 + 2)) << 8) | *SF_DRAFT_PTR(uint8, (v5 + 5)), (*SF_DRAFT_PTR(uint8, (v5 + 17)) << 8) | *SF_DRAFT_PTR(uint8, (v5 + 8)));
                     *SF_DRAFT_PTR(_BYTE, (v5 + 16)) = -1;
                     return sub_800C49DC(a1, v3);
                 }
@@ -837,7 +823,7 @@ LABEL_7:
         v5 = -1;
         if (v8 < 6)
         {
-            v9 = SF_DRAFT_PTR(int, SF_DRAFT_PTR(uint32, 0x8012F120u)[v8]);
+            v9 = SF_DRAFT_PTR(int, 0x8012F120u + 4u * (uint32)v8);
             while (1)
             {
                 v5 = *v9;

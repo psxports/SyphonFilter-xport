@@ -19,7 +19,7 @@ uint32 sf_native_clear_sequence(uint32 initial_result)
     uint32 result = initial_result;
     uint32 table_slot;
     sint32 index = 0;
-    sint32 count;
+    sint32 count, sequence_index;
     uint32 record;
     FUNCTION_MARKER(0x800C0C74u, "SCUS_942.40");
     if (!sequence)
@@ -34,8 +34,9 @@ uint32 sf_native_clear_sequence(uint32 initial_result)
     {
         do
         {
+            sequence_index = *SF_DRAFT_PTR(sint16, SF_DRAFT_GP + 0x764u);
             sequence = *SF_DRAFT_PTR(uint32, SF_DRAFT_GP + 0x75Cu);
-            record = sequence + 24u * (uint32)*SF_DRAFT_PTR(sint16, SF_DRAFT_GP + 0x764u);
+            record = sequence + 24u * (uint32)sequence_index;
             sub_800F74BC(*SF_DRAFT_PTR(uint8, record + 3), (sint16)index);
             count = *SF_DRAFT_PTR(sint16, *SF_DRAFT_PTR(uint32, table_slot) + 6);
             ++index;

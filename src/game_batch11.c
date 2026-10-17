@@ -89,7 +89,7 @@ BOOL sub_8003D100(void)
     matrix_output[5] = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, *SF_DRAFT_PTR(uint32, 0x80115D84u)) + 20));
     v3 = 0;
     matrix_output[6] = (sint32)(0u - (*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, *SF_DRAFT_PTR(uint32, 0x80115D84u)) + 24))));
-    v4 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(uint32, 0x8011B904u)));
+    v4 = SF_DRAFT_PTR(int, 0x8011B904u);
     matrix_output[7] = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, *SF_DRAFT_PTR(uint32, 0x80115D84u)) + 28));
     ((sint16 *)matrix_output)[7] = 0;
     ((sint16 *)matrix_output)[5] = 0;
@@ -102,7 +102,7 @@ BOOL sub_8003D100(void)
     sub_800EACE4(sf_draft_guest_address(v43), sf_draft_guest_address(&((sint16 *)matrix_output)[0]), sf_draft_guest_address(&((sint16 *)matrix_output)[0]));
     do
     {
-        v6 = SF_DRAFT_PTR(uint16, 0x8011BA00u)[v3];
+        v6 = SF_DRAFT_PTR(sint16, 0x8011BA00u)[v3];
         if (v6 == -1)
         {
             if (*v4)
@@ -136,9 +136,9 @@ BOOL sub_8003D100(void)
                             v11 = *(_BYTE *)v7;
                         *(_BYTE *)v7 = v11;
                     }
-                    v7 = SF_DRAFT_PTR(int, ((char *)v7 + 1));
-                    v8 = SF_DRAFT_PTR(int, ((char *)v8 + 1));
-                } while ((int)v7 < (int)v45 + 3);
+                    v7 = (int *)((char *)v7 + 1);
+                    v8 = (int *)((char *)v8 + 1);
+                } while ((char *)v7 < (char *)v45 + 3);
                 v4[3] = v45[0] | 0x28000000;
             }
         }
@@ -290,7 +290,7 @@ sint32 sub_80034C30(sint32 entity_index)
         timer = r_u16(0x80115EDCu);
         result = timer < 41u;
         w_u16(0x80115EDCu, (uint16)(timer + 1u));
-        if (!result)
+        if (!result || (buttons & PADRdown))
         {
             if ((buttons & 0x40u) || (result = 2048u, buttons == 2048u))
             {
@@ -305,7 +305,7 @@ sint32 sub_80034C30(sint32 entity_index)
         timer = r_u16(0x80115EDCu);
         result = timer < 41u;
         w_u16(0x80115EDCu, (uint16)(timer + 1u));
-        if (!result)
+        if (!result || ((buttons & PADRdown) && !(r_u16(0x8010BB4Eu) & PADRdown)))
         {
             previous = r_u16(0x8010BB4Eu);
             result = previous < buttons;
@@ -327,7 +327,7 @@ sint32 sub_80034C30(sint32 entity_index)
     {
         timer = r_u16(0x80115EDCu);
         w_u16(0x80115EDCu, (uint16)(timer + 1u));
-        if (timer >= 41u && buttons && buttons != r_u16(0x8010BB4Eu))
+        if ((timer >= 41u || ((buttons & PADRdown) && !(r_u16(0x8010BB4Eu) & PADRdown))) && buttons && buttons != r_u16(0x8010BB4Eu))
         {
             if (r_u16(0x8010BB4Eu) < buttons && (buttons & 0x40u))
             {
@@ -754,8 +754,7 @@ sint32 sub_80029048(sint32 a1, sint32 a2, uint32 a3, sint32 a4)
     char v34;
     int v35;
     int v36;
-    char v37;
-    char v38;
+    uint8 state_copy[2];
     int v39;
     int v40;
     uint16 v41;
@@ -774,8 +773,8 @@ sint32 sub_80029048(sint32 a1, sint32 a2, uint32 a3, sint32 a4)
     LOBYTE(v5) = *a3_view;
     v7 = 0;
     v45 = 0;
-    v37 = v5;
-    v38 = a3_view[1];
+    state_copy[0] = v5;
+    state_copy[1] = a3_view[1];
     v9 = 255;
     v8 = SF_DRAFT_PTR(int, sub_800282C4(a2, (uint8)a3_view[1], a4));
     v10 = v8;
@@ -794,8 +793,8 @@ sint32 sub_80029048(sint32 a1, sint32 a2, uint32 a3, sint32 a4)
         {
             v13 = &v11[5 * *SF_DRAFT_PTR(__int16, (v6 + 108))];
             v13[26] = *SF_DRAFT_PTR(__int16, (a1 + 2));
-            *((_BYTE *)v13 + 112) = v37;
-            v14 = v38;
+            *((_BYTE *)v13 + 112) = state_copy[0];
+            v14 = state_copy[1];
             v13[29] = v40;
             v13[30] = v39;
             *((_BYTE *)v13 + 113) = v14;
@@ -806,7 +805,7 @@ sint32 sub_80029048(sint32 a1, sint32 a2, uint32 a3, sint32 a4)
     }
     if (!v43)
         return result;
-    result = sub_8002833C(a1, v39, sf_draft_guest_address(&v37), v40);
+    result = sub_8002833C(a1, v39, sf_draft_guest_address(&state_copy[0]), v40);
     if (!result)
         return result;
     v16 = 0;
@@ -928,8 +927,8 @@ sint32 sub_80029048(sint32 a1, sint32 a2, uint32 a3, sint32 a4)
                                     v33 = v39;
                                     v32[15] = v31;
                                     v32[19] = v33;
-                                    *((_BYTE *)v32 + 68) = v37;
-                                    v34 = v38;
+                                    *((_BYTE *)v32 + 68) = state_copy[0];
+                                    v34 = state_copy[1];
                                     v32[18] = v40;
                                     *((_BYTE *)v32 + 69) = v34;
                                 }
@@ -1400,10 +1399,10 @@ sint32 sub_8003DB64(void)
             do
             {
                 v11 = v7 * *(uint8 *)v10;
-                v10 = SF_DRAFT_PTR(int, ((char *)v10 + 1));
+                v10 = (int *)((char *)v10 + 1);
                 *(_BYTE *)v8 = (uint16)(v11 + (256 - v7) * *(uint8 *)v9) >> 8;
-                v8 = SF_DRAFT_PTR(int, ((char *)v8 + 1));
-                v9 = SF_DRAFT_PTR(int, ((char *)v9 + 1));
+                v8 = (int *)((char *)v8 + 1);
+                v9 = (int *)((char *)v9 + 1);
             } while ((int)v8 < (int)v54 + 3);
             v1 = SF_DRAFT_PTR(char, (*SF_DRAFT_PTR(uint32, 0x8011625Cu)));
             (*SF_DRAFT_PTR(uint32, 0x8011B4D0u)) = v54[0] | 0x28000000;
@@ -1415,7 +1414,7 @@ sint32 sub_8003DB64(void)
         }
     }
     v12 = SLOWORD(SF_DRAFT_PTR(uint32, 0x8011B4B4u)[0]) - SLOWORD(SF_DRAFT_PTR(uint32, 0x8011B4B0u)[0]);
-    v13 = (*SF_DRAFT_PTR(uint16, 0x8011B4D8u)) - SLOWORD(SF_DRAFT_PTR(uint32, 0x8011B4B0u)[0]);
+    v13 = r_s16(0x8011B4D8u) - SLOWORD(SF_DRAFT_PTR(uint32, 0x8011B4B0u)[0]);
     if (!v1)
     {
         v16 = *SF_DRAFT_PTR(uint16, (SF_DRAFT_GP + 680));
@@ -1427,7 +1426,7 @@ sint32 sub_8003DB64(void)
     }
     if (*SF_DRAFT_PTR(uint16, (SF_DRAFT_GP + 680)) == 0xFFFF)
     {
-        v15 = sub_80085E04(sf_draft_guest_address(v1), (*SF_DRAFT_PTR(uint32, 0x8011B530u)), -172, -102);
+        v15 = sub_80085E04(sf_draft_guest_address(v1), (sint32)0x8011B530u, -172, -102);
         *SF_DRAFT_PTR(_WORD, (SF_DRAFT_GP + 680)) = v15;
         if (v15 != 0xFFFF)
             sub_80086E44(v15, *SF_DRAFT_PTR(uint8, (SF_DRAFT_GP + 728)), *SF_DRAFT_PTR(uint8, (SF_DRAFT_GP + 729)), *SF_DRAFT_PTR(uint8, (SF_DRAFT_GP + 730)));
@@ -1498,12 +1497,12 @@ LABEL_22:
     }
     v28 = *SF_DRAFT_PTR(uint16, (SF_DRAFT_GP + 682));
     (*SF_DRAFT_PTR(uint32, 0x8011B4F4u)) = (*SF_DRAFT_PTR(uint32, 0x80011B70u)) | 0x2A000000;
-    v29 = (*SF_DRAFT_PTR(uint16, 0x8011B4FCu)) - (*SF_DRAFT_PTR(uint16, 0x8011B4F8u));
+    v29 = r_s16(0x8011B4FCu) - r_s16(0x8011B4F8u);
     if (v28 == 0xFFFF)
     {
         if (v24 >= 0)
         {
-            v30 = sub_80085E04((*SF_DRAFT_PTR(uint32, 0x80116274u)), (*SF_DRAFT_PTR(uint32, 0x8011B638u)), -172, -72);
+            v30 = sub_80085E04((*SF_DRAFT_PTR(uint32, 0x80116274u)), (sint32)0x8011B638u, -172, -72);
             *SF_DRAFT_PTR(_WORD, (SF_DRAFT_GP + 682)) = v30;
             if (v30 != 0xFFFF)
                 sub_80086E44(v30, *SF_DRAFT_PTR(uint8, (SF_DRAFT_GP + 728)), *SF_DRAFT_PTR(uint8, (SF_DRAFT_GP + 729)), *SF_DRAFT_PTR(uint8, (SF_DRAFT_GP + 730)));
@@ -1566,19 +1565,19 @@ LABEL_69:
         do
         {
             v43 = v39 * *(uint8 *)v42;
-            v42 = SF_DRAFT_PTR(int, ((char *)v42 + 1));
+            v42 = (int *)((char *)v42 + 1);
             *(_BYTE *)v40 = (uint16)(v43 + (256 - v39) * *(uint8 *)v41) >> 8;
-            v40 = SF_DRAFT_PTR(int, ((char *)v40 + 1));
-            v41 = SF_DRAFT_PTR(int, ((char *)v41 + 1));
+            v40 = (int *)((char *)v40 + 1);
+            v41 = (int *)((char *)v41 + 1);
         } while ((int)v40 < (int)v54 + 3);
         (*SF_DRAFT_PTR(uint32, 0x8011B518u)) = v54[0] | 0x28000000;
     }
-    v44 = (*SF_DRAFT_PTR(uint16, 0x8011B520u)) - (*SF_DRAFT_PTR(uint16, 0x8011B51Cu));
+    v44 = r_s16(0x8011B520u) - r_s16(0x8011B51Cu);
     if (*SF_DRAFT_PTR(uint16, (SF_DRAFT_GP + 684)) == 0xFFFF)
     {
         if (v36 > 0)
         {
-            v45 = sub_80085E04((SF_DRAFT_PTR(uint32, 0x80116280u)[0]), (*SF_DRAFT_PTR(uint32, 0x8011B740u)), -172, -87);
+            v45 = sub_80085E04((SF_DRAFT_PTR(uint32, 0x80116280u)[0]), (sint32)0x8011B740u, -172, -87);
             *SF_DRAFT_PTR(_WORD, (SF_DRAFT_GP + 684)) = v45;
             if (v45 != 0xFFFF)
                 sub_80086E44(v45, *SF_DRAFT_PTR(uint8, (SF_DRAFT_GP + 728)), *SF_DRAFT_PTR(uint8, (SF_DRAFT_GP + 729)), *SF_DRAFT_PTR(uint8, (SF_DRAFT_GP + 730)));

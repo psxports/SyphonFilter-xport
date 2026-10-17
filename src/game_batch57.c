@@ -145,16 +145,14 @@ sint32 sub_8008B564(void)
 {
     FUNCTION_MARKER(0x8008B564u, "SCUS_942.40");
     int result;
-    char v1[8];
-    int *v2;
+    uint32 owner[3] = {0u, 0u, 0x80128DC0u};
 
     if ((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)))
         sub_8008B3B4((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)));
     result = (unsigned int)(*SF_DRAFT_PTR(uint32, 0x80128DE8u)) > 0x80000000;
     if ((unsigned int)(*SF_DRAFT_PTR(uint32, 0x80128DE8u)) > 0x80000000)
     {
-        v2 = SF_DRAFT_PTR(int, 0x80128DC0u);
-        return sub_8008B3B4(sf_draft_guest_address(v1));
+        return sub_8008B3B4(sf_draft_guest_address(owner));
     }
     return result;
 }

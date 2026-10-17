@@ -28,7 +28,7 @@ void sf_draft_missing_gte_800CF0E4_8(void);
 void sf_draft_missing_gte_800CF0E4_9(sint32 *output1);
 /* TODO Resolve external dependency signatures */
 uint32 sub_80027DF8(void);
-uint32 sub_800C83C4();
+void sub_800C83C4(void);
 uint32 sub_800CD734();
 uint32 sub_800E3F54();
 uint32 sub_800E7F54();
@@ -751,7 +751,6 @@ sint32 sub_800CF0E4(sint32 a1, uint32 a2, sint32 a3, sint32 a4)
 uint32 sub_80015364(uint32 a1, uint32 a2, sint32 a3, sint32 a4, sint32 a9, sint32 a10, sint32 a11, sint32 a12)
 {
     FUNCTION_MARKER(0x80015364u, "SCUS_942.40");
-    /* TODO Resolve incoming v0 on zero-event return */
     uint32 count, slot, callback, table, arguments[5], i;
     uint32 owner_record, model_index, model_record;
 
@@ -765,9 +764,7 @@ uint32 sub_80015364(uint32 a1, uint32 a2, sint32 a3, sint32 a4, sint32 a9, sint3
     a2 &= 255u;
     if (!a1)
     {
-        /* TODO The original returns incoming v0 without assigning it */
-        fprintf(stderr, "TODO 80015364: Incoming return value unavailable for zero event\n");
-        abort();
+        return sf_native_zero_event_result();
     }
     count = r_u32(0x80116C68u);
     if ((sint32)count >= 100)
@@ -813,12 +810,17 @@ uint32 sub_80015364(uint32 a1, uint32 a2, sint32 a3, sint32 a4, sint32 a9, sint3
         }
         if (a4 == 65533)
         {
+            sint32 payload[4];
             event.event = (sint16)a1;
             event.mode = (sint16)a2;
             event.subject = a3;
             event.owner = a4;
             callback = r_u32(r_u32(0x80130C8Cu) + 12u * a1 + 4u);
-            /* TODO Only the twelve-byte header is written; callback payload use needs review */
+            sf_native_short_event_payload(a1, a2, a3, a4, payload);
+            event.x = payload[0];
+            event.y = payload[1];
+            event.z = payload[2];
+            event.extra = payload[3];
             arguments[0] = sf_draft_guest_address(&event);
             return sf_draft_call(callback, 1, arguments);
         }

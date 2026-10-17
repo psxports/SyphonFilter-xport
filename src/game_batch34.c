@@ -532,45 +532,30 @@ sint32 sub_80014D24(uint32 a1)
 
 sint32 sub_800CB720(sint32 a1, sint32 a2)
 {
+    uint32 node, payload;
     FUNCTION_MARKER(0x800CB720u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    _DWORD *v2;
-    int result;
-
-    v2 = SF_DRAFT_PTR(_DWORD, *(_DWORD **)(a1 + 32));
-    for (result = 0; v2; result = 0)
+    node = r_u32((uint32)a1 + 32u);
+    while (node)
     {
-        result = *v2;
-        if (a2 < 0)
-            break;
-        result = *v2;
-        if (*(_DWORD *)(*v2 + 40) == a2)
-            break;
-        v2 = (_DWORD *)v2[2];
+        payload = r_u32(node);
+        if (a2 < 0 || r_u32(payload + 40u) == (uint32)a2)
+            return (sint32)payload;
+        node = r_u32(node + 8u);
     }
-    return result;
+    return 0;
 }
 
-sint32 sub_800C6D4C(sint32 a1, sint32 a2)
+sint32 sub_800C6D4C(sint32 left, sint32 right)
 {
+    sint64 product = (sint64)left * (sint64)right;
+    uint32 scaled;
     FUNCTION_MARKER(0x800C6D4Cu, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v2;
-    unsigned int v3;
-    unsigned int v5;
-    int v6;
-
-    v2 = (uint64)(a1 * (__int64)a2) >> 32;
-    v3 = a1 * a2;
-    if (v2 >= 0)
-        return (v2 << 20) + (v3 >> 12);
-    v5 = (0u - v3);
-    v6 = ~v2;
-    if (!v5)
-        ++v6;
-    return (0u - ((v6 << 20) + (v5 >> 12)));
+    if (product >= 0)
+        return (sint32)(uint32)((uint64)product >> 12);
+    scaled = (uint32)((0ull - (uint64)product) >> 12);
+    if (scaled == 0x80000000u)
+        sf_native_arithmetic_exception(0x800C6D4Cu, 0x800C6D8Cu);
+    return (sint32)(0u - scaled);
 }
 
 uint32 sub_80083584(uint32 a1)
@@ -1115,7 +1100,7 @@ sint32 sub_800CCBE8(sint32 a1)
 
     int result;
 
-    **(_DWORD **)(a1 + 28) = 0;
+    w_u32(r_u32((uint32)a1 + 28u), 0u);
     result = *SF_DRAFT_PTR(_BYTE, (a1 + 10)) & 0xEF;
     *SF_DRAFT_PTR(_BYTE, (a1 + 10)) = result;
     return result;

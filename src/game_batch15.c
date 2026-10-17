@@ -402,14 +402,18 @@ static uint32 sf_382b0_mode(uint32 entity)
     return r_u32(state + 60u);
 }
 
-static void sf_382b0_publish_missing(uint32 state, const uint32 vector[3], uint32 offset)
+static void sf_382b0_publish_direction(uint32 state, const uint32 vector[3], uint32 *padding, uint32 *bound)
 {
-    /* TODO Original fourth vector word has no producer */
-    uint32 fourth = (sf_draft_unbound_stack_field(0x800382B0u, offset), 0u);
+    if (!*bound)
+    {
+        /* Direction uses XYZ; retain the state padding word */
+        *padding = r_u32(state + 56u);
+        *bound = 1u;
+    }
     w_u32(state + 44u, vector[0]);
     w_u32(state + 48u, vector[1]);
     w_u32(state + 52u, vector[2]);
-    w_u32(state + 56u, fourth);
+    w_u32(state + 56u, *padding);
 }
 
 void sub_800382B0(uint32 a1)
@@ -417,7 +421,7 @@ void sub_800382B0(uint32 a1)
     uint32 first = a1 + 100u, second = a1 + 160u, third = a1 + 220u;
     uint32 owner_index, owner_root, entity, body, state, flags_address, flags;
     uint32 link, camera, event_camera, type, mode, side, moving, value;
-    uint32 snapshot[4], forward[3], lateral[3];
+    uint32 snapshot[4], forward[3], lateral[3], padding[2], padding_bound[2] = { 0u, 0u };
 
     union
     {
@@ -444,13 +448,15 @@ void sub_800382B0(uint32 a1)
     selection = sub_8001C9A0();
     camera = r_u32(0x80115D84u);
     value = r_u32(camera + 0x94Cu);
-    (void)r_u32(camera + 0x984u);
-    /* TODO Inactive camera leaves original angle SP+14 unwritten */
-    if (!value)
-        sf_draft_unbound_stack_field(0x800382B0u, 0x14u);
-    axis = (sint32)r_u32(camera + 0x988u);
-    (void)r_u32(camera + 0x98Cu);
-    (void)r_u32(camera + 0x990u);
+    r_u32(camera + 0x984u);
+    if (value)
+    {
+        axis = (sint32)r_u32(camera + 0x988u);
+        r_u32(camera + 0x98Cu);
+        r_u32(camera + 0x990u);
+    }
+    else
+        axis = (sint32)sf_native_motion_direction_input(a1, 2u);
     angles[0] = 0;
     angles[1] = (sint16)axis;
     angles[2] = 0;
@@ -544,8 +550,7 @@ void sub_800382B0(uint32 a1)
             }
             if (side == 3u)
             {
-                /* TODO Original lateral fourth word SP+3C has no producer */
-                sf_382b0_publish_missing(state, lateral, 0x3Cu);
+                sf_382b0_publish_direction(state, lateral, &padding[1], &padding_bound[1]);
                 goto finish;
             }
             goto copy_direction;
@@ -570,8 +575,7 @@ void sub_800382B0(uint32 a1)
             goto finish;
     }
 set_forward:
-    /* TODO Original forward fourth word SP+2C has no producer */
-    sf_382b0_publish_missing(state, forward, 0x2Cu);
+    sf_382b0_publish_direction(state, forward, &padding[0], &padding_bound[0]);
     goto finish;
 copy_or_keep:
     if (!r_u32(state + 24u) && !r_u32(state + 28u) && !r_u32(state + 32u))
@@ -594,7 +598,7 @@ finish:
     if (r_u32(a1 + 348u) == 3u)
     {
         selection = 7;
-        sf_382b0_publish_missing(state, forward, 0x2Cu);
+        sf_382b0_publish_direction(state, forward, &padding[0], &padding_bound[0]);
     }
     if (r_u32(a1 + 348u) >= 2u && (active || (uint8)sub_8001C960(2)))
     {
@@ -938,8 +942,7 @@ sint32 sub_800362C4(uint32 a1)
     {
         direction[0] = direction[1] = direction[2] = 0;
         sub_8004A18C((sint32)entity, sf_draft_guest_address(direction), 5);
-        /* TODO Original stop path reads unwritten movement fourth word SP+3C */
-        sf_draft_unbound_stack_field(0x800362C4u, 0x3Cu);
+        /* TODO Original stop fourth word is unwritten; native vector padding is zero */
         w_u32(state + 8u, 0u);
         w_u32(state + 12u, 0u);
         w_u32(state + 16u, 0u);

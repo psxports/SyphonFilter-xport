@@ -2,22 +2,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static uint32 sf_draft_missing_padding_80093AC0(uint32 offset)
-{
-    fprintf(stderr, "TODO 80093AC0 original unwritten word +%X\n", offset);
-    abort();
-}
-
 /* TODO Resolve external dependency signatures */
-uint32 sub_80040BA8();
-uint32 sub_80040E7C();
-uint32 sub_80040F04();
+uint32 sub_80040BA8(sint32 mode);
+uint32 sub_80040E7C(void);
+uint32 sub_80040F04(uint32 phase);
 uint32 sub_80068720();
-uint32 sub_80077DB0();
-uint32 sub_80079228();
-uint32 sub_8007EFD0();
-uint32 sub_80084D70();
-uint32 sub_800EAF54();
+void sub_80077DB0(uint32 input, uint32 output);
+uint32 sub_80079228(uint32 object, uint32 owner, sint32 slot, uint8 flag);
+uint32 sub_8007EFD0(uint32 entity);
+uint32 sub_80084D70(uint8 index, uint8 enabled);
+uint32 sub_800EAF54(uint32 input, uint32 output);
 
 static uint32 sf_41830_pack_y(sint32 value)
 {
@@ -659,7 +653,9 @@ sint32 sub_80093AC0(sint32 a1, uint32 a2, uint32 a3, sint32 a4)
     int v77;
     int v78;
     int v79;
-    uint32 v80;
+    volatile uint32 *v80;
+    volatile uint32 *centre_output = SF_DRAFT_PTR(uint32, a2);
+    volatile uint32 *vertices_output = SF_DRAFT_PTR(uint32, a3);
     sint32 orientation[3];
     sint32 projected[3];
     sint32 packed_point[4];
@@ -755,9 +751,10 @@ sint32 sub_80093AC0(sint32 a1, uint32 a2, uint32 a3, sint32 a4)
     workspace.halves[21] = orientation[1];
     workspace.halves[24] = orientation[2];
     sub_800EBBC4(sf_draft_guest_address(workspace.bytes + 32), (sint32)sf_draft_guest_address(workspace.bytes + 184));
-    workspace.words[51] = sf_draft_missing_padding_80093AC0(0x44u);
-    workspace.words[52] = sf_draft_missing_padding_80093AC0(0x48u);
-    workspace.words[53] = sf_draft_missing_padding_80093AC0(0x4Cu);
+    /* Native translation carriers are unused by the rotation command */
+    workspace.words[51] = 0;
+    workspace.words[52] = 0;
+    workspace.words[53] = 0;
     sub_800EB714(sf_draft_guest_address(workspace.words + 46));
     sub_800EB7A4(sf_draft_guest_address(workspace.words + 46));
     do
@@ -772,7 +769,7 @@ sint32 sub_80093AC0(sint32 a1, uint32 a2, uint32 a3, sint32 a4)
         LOWORD(packed_point[1]) = (sint32)((uint32)v23 - (uint32)workspace.words[44]);
         projected[1] = (sint32)(0u - (uint32)projected[1] - (uint32)workspace.words[43]);
         HIWORD(packed_point[0]) = projected[1];
-        sub_800EAF54(&packed_point[0], &projected[0]);
+        sub_800EAF54(sf_draft_guest_address(packed_point), sf_draft_guest_address(projected));
         v24 = v21[22];
         v25 = v21[24];
         v134 = (sint32)((uint32)projected[0] + (uint32)v24);
@@ -876,9 +873,9 @@ sint32 sub_80093AC0(sint32 a1, uint32 a2, uint32 a3, sint32 a4)
     else
         v45 = workspace.words[30] >> 12;
     workspace.words[30] = v45;
-    w_u32(a2, (uint32)((uint32)workspace.words[24] + (uint32)workspace.words[28]));
-    w_u32(a2 + 4u, (uint32)((uint32)workspace.words[25] + (uint32)workspace.words[29]));
-    w_u32(a2 + 8u, (uint32)((uint32)workspace.words[26] + (uint32)workspace.words[30]));
+    centre_output[0] = (uint32)((uint32)workspace.words[24] + (uint32)workspace.words[28]);
+    centre_output[1] = (uint32)((uint32)workspace.words[25] + (uint32)workspace.words[29]);
+    centre_output[2] = (uint32)((uint32)workspace.words[26] + (uint32)workspace.words[30]);
     v46 = v130 >> 1;
     if (v130 < 0)
         v46 = sf_93ac0_signed_scale(v130, 1u);
@@ -902,118 +899,119 @@ sint32 sub_80093AC0(sint32 a1, uint32 a2, uint32 a3, sint32 a4)
     workspace.words[22] = v49;
     if (a4 == 6)
     {
-        w_u32(a3, (uint32)((uint32)v134 - (uint32)workspace.words[16]));
-        w_u32(a3 + 4u, (uint32)((uint32)v135 - (uint32)workspace.words[17]));
-        w_u32(a3 + 8u, (uint32)((uint32)v136 - (uint32)workspace.words[18]));
-        w_u32(a3 + 16u, (uint32)((uint32)v134 + (uint32)workspace.words[16]));
-        w_u32(a3 + 20u, (uint32)((uint32)v135 + (uint32)workspace.words[17]));
-        w_u32(a3 + 24u, (uint32)((uint32)v136 + (uint32)workspace.words[18]));
+        vertices_output[0] = (uint32)((uint32)v134 - (uint32)workspace.words[16]);
+        vertices_output[1] = (uint32)((uint32)v135 - (uint32)workspace.words[17]);
+        vertices_output[2] = (uint32)((uint32)v136 - (uint32)workspace.words[18]);
+        vertices_output[4] = (uint32)((uint32)v134 + (uint32)workspace.words[16]);
+        vertices_output[5] = (uint32)((uint32)v135 + (uint32)workspace.words[17]);
+        vertices_output[6] = (uint32)((uint32)v136 + (uint32)workspace.words[18]);
         v58 = v131;
         v59 = v132;
-        v60 = sf_draft_missing_padding_80093AC0(0x124u);
-        w_u32(a3 + 32u, (uint32)(v130));
-        w_u32(a3 + 36u, (uint32)(v58));
-        w_u32(a3 + 40u, (uint32)(v59));
-        w_u32(a3 + 44u, (uint32)(v60));
-        v61 = r_u32(a3 + 4u);
-        v62 = r_u32(a3 + 8u);
-        w_u32(a3 + 48u, (uint32)((0u - r_u32(a3))));
-        v63 = r_u32(a3 + 16u);
-        w_u32(a3 + 56u, (uint32)(0u - (uint32)v62));
-        v64 = r_u32(a3 + 20u);
-        w_u32(a3 + 64u, (uint32)(0u - (uint32)v63));
-        v65 = r_u32(a3 + 24u);
-        w_u32(a3 + 52u, (uint32)(v61));
-        w_u32(a3 + 68u, (uint32)(v64));
-        v66 = (0u - r_u32(a3 + 32u));
-        w_u32(a3 + 72u, (uint32)(0u - (uint32)v65));
-        w_u32(a3 + 80u, (uint32)(v66));
-        v67 = (0u - r_u32(a3 + 40u));
-        w_u32(a3 + 84u, (uint32)(r_u32(a3 + 36u)));
-        w_u32(a3 + 88u, (uint32)(v67));
+        /* The projection consumer reads XYZ only */
+        v60 = 0;
+        vertices_output[8] = (uint32)(v130);
+        vertices_output[9] = (uint32)(v58);
+        vertices_output[10] = (uint32)(v59);
+        vertices_output[11] = (uint32)(v60);
+        v61 = vertices_output[1];
+        v62 = vertices_output[2];
+        vertices_output[12] = (uint32)((0u - vertices_output[0]));
+        v63 = vertices_output[4];
+        vertices_output[14] = (uint32)(0u - (uint32)v62);
+        v64 = vertices_output[5];
+        vertices_output[16] = (uint32)(0u - (uint32)v63);
+        v65 = vertices_output[6];
+        vertices_output[13] = (uint32)(v61);
+        vertices_output[17] = (uint32)(v64);
+        v66 = (0u - vertices_output[8]);
+        vertices_output[18] = (uint32)(0u - (uint32)v65);
+        vertices_output[20] = (uint32)(v66);
+        v67 = (0u - vertices_output[10]);
+        vertices_output[21] = (uint32)(vertices_output[9]);
+        vertices_output[22] = (uint32)(v67);
     }
     else if (a4 >= 7)
     {
         result = 0;
         if (a4 != 8)
             return result;
-        w_u32(a3, (uint32)((uint32)v134 - (uint32)workspace.words[16]));
-        w_u32(a3 + 4u, (uint32)((uint32)v135 - (uint32)workspace.words[17]));
-        w_u32(a3 + 8u, (uint32)((uint32)v136 - (uint32)workspace.words[18]));
-        w_u32(a3 + 16u, (uint32)((uint32)v134 + (uint32)workspace.words[16]));
-        w_u32(a3 + 20u, (uint32)((uint32)v135 + (uint32)workspace.words[17]));
-        w_u32(a3 + 24u, (uint32)((uint32)v136 + (uint32)workspace.words[18]));
-        w_u32(a3 + 32u, (uint32)((uint32)v130 + (uint32)workspace.words[20]));
-        w_u32(a3 + 36u, (uint32)((uint32)v131 + (uint32)workspace.words[21]));
-        w_u32(a3 + 40u, (uint32)((uint32)v132 + (uint32)workspace.words[22]));
-        w_u32(a3 + 48u, (uint32)((uint32)v130 - (uint32)workspace.words[20]));
-        w_u32(a3 + 52u, (uint32)((uint32)v131 - (uint32)workspace.words[21]));
-        w_u32(a3 + 56u, (uint32)((uint32)v132 - (uint32)workspace.words[22]));
-        v68 = r_u32(a3 + 4u);
-        v69 = r_u32(a3 + 8u);
-        w_u32(a3 + 64u, (uint32)((0u - r_u32(a3))));
-        v70 = r_u32(a3 + 16u);
-        w_u32(a3 + 68u, (uint32)(v68));
-        v71 = r_u32(a3 + 20u);
-        w_u32(a3 + 72u, (uint32)(0u - (uint32)v69));
-        v72 = r_u32(a3 + 24u);
-        w_u32(a3 + 80u, (uint32)(0u - (uint32)v70));
-        v73 = r_u32(a3 + 32u);
-        w_u32(a3 + 84u, (uint32)(v71));
-        v74 = r_u32(a3 + 36u);
-        w_u32(a3 + 88u, (uint32)(0u - (uint32)v72));
-        v75 = r_u32(a3 + 40u);
-        w_u32(a3 + 96u, (uint32)(0u - (uint32)v73));
-        v76 = r_u32(a3 + 48u);
-        w_u32(a3 + 100u, (uint32)(v74));
-        v77 = r_u32(a3 + 52u);
-        w_u32(a3 + 104u, (uint32)(0u - (uint32)v75));
-        v78 = (0u - r_u32(a3 + 56u));
-        w_u32(a3 + 112u, (uint32)(0u - (uint32)v76));
-        w_u32(a3 + 116u, (uint32)(v77));
-        w_u32(a3 + 120u, (uint32)(v78));
+        vertices_output[0] = (uint32)((uint32)v134 - (uint32)workspace.words[16]);
+        vertices_output[1] = (uint32)((uint32)v135 - (uint32)workspace.words[17]);
+        vertices_output[2] = (uint32)((uint32)v136 - (uint32)workspace.words[18]);
+        vertices_output[4] = (uint32)((uint32)v134 + (uint32)workspace.words[16]);
+        vertices_output[5] = (uint32)((uint32)v135 + (uint32)workspace.words[17]);
+        vertices_output[6] = (uint32)((uint32)v136 + (uint32)workspace.words[18]);
+        vertices_output[8] = (uint32)((uint32)v130 + (uint32)workspace.words[20]);
+        vertices_output[9] = (uint32)((uint32)v131 + (uint32)workspace.words[21]);
+        vertices_output[10] = (uint32)((uint32)v132 + (uint32)workspace.words[22]);
+        vertices_output[12] = (uint32)((uint32)v130 - (uint32)workspace.words[20]);
+        vertices_output[13] = (uint32)((uint32)v131 - (uint32)workspace.words[21]);
+        vertices_output[14] = (uint32)((uint32)v132 - (uint32)workspace.words[22]);
+        v68 = vertices_output[1];
+        v69 = vertices_output[2];
+        vertices_output[16] = (uint32)((0u - vertices_output[0]));
+        v70 = vertices_output[4];
+        vertices_output[17] = (uint32)(v68);
+        v71 = vertices_output[5];
+        vertices_output[18] = (uint32)(0u - (uint32)v69);
+        v72 = vertices_output[6];
+        vertices_output[20] = (uint32)(0u - (uint32)v70);
+        v73 = vertices_output[8];
+        vertices_output[21] = (uint32)(v71);
+        v74 = vertices_output[9];
+        vertices_output[22] = (uint32)(0u - (uint32)v72);
+        v75 = vertices_output[10];
+        vertices_output[24] = (uint32)(0u - (uint32)v73);
+        v76 = vertices_output[12];
+        vertices_output[25] = (uint32)(v74);
+        v77 = vertices_output[13];
+        vertices_output[26] = (uint32)(0u - (uint32)v75);
+        v78 = (0u - vertices_output[14]);
+        vertices_output[28] = (uint32)(0u - (uint32)v76);
+        vertices_output[29] = (uint32)(v77);
+        vertices_output[30] = (uint32)(v78);
     }
     else
     {
         result = 0;
         if (a4 != 4)
             return result;
-        w_u32(a3, (uint32)((uint32)v134 - (uint32)v130));
-        w_u32(a3 + 4u, (uint32)((uint32)v135 - (uint32)v131));
-        w_u32(a3 + 8u, (uint32)((uint32)v136 - (uint32)v132));
-        w_u32(a3 + 16u, (uint32)((uint32)v134 + (uint32)v130));
-        v50 = r_u32(a3 + 4u);
-        w_u32(a3 + 20u, (uint32)((uint32)v135 + (uint32)v131));
+        vertices_output[0] = (uint32)((uint32)v134 - (uint32)v130);
+        vertices_output[1] = (uint32)((uint32)v135 - (uint32)v131);
+        vertices_output[2] = (uint32)((uint32)v136 - (uint32)v132);
+        vertices_output[4] = (uint32)((uint32)v134 + (uint32)v130);
+        v50 = vertices_output[1];
+        vertices_output[5] = (uint32)((uint32)v135 + (uint32)v131);
         v51 = v136;
         v52 = v132;
-        v53 = r_u32(a3);
-        v54 = r_u32(a3 + 8u);
-        w_u32(a3 + 36u, (uint32)(v50));
-        w_u32(a3 + 32u, (uint32)(0u - (uint32)v53));
-        v55 = r_u32(a3 + 16u);
-        w_u32(a3 + 24u, (uint32)((uint32)v51 + (uint32)v52));
-        v56 = r_u32(a3 + 20u);
-        w_u32(a3 + 40u, (uint32)(0u - (uint32)v54));
-        v57 = (0u - r_u32(a3 + 24u));
-        w_u32(a3 + 48u, (uint32)(0u - (uint32)v55));
-        w_u32(a3 + 52u, (uint32)(v56));
-        w_u32(a3 + 56u, (uint32)(v57));
+        v53 = vertices_output[0];
+        v54 = vertices_output[2];
+        vertices_output[9] = (uint32)(v50);
+        vertices_output[8] = (uint32)(0u - (uint32)v53);
+        v55 = vertices_output[4];
+        vertices_output[6] = (uint32)((uint32)v51 + (uint32)v52);
+        v56 = vertices_output[5];
+        vertices_output[10] = (uint32)(0u - (uint32)v54);
+        v57 = (0u - vertices_output[6]);
+        vertices_output[12] = (uint32)(0u - (uint32)v55);
+        vertices_output[13] = (uint32)(v56);
+        vertices_output[14] = (uint32)(v57);
     }
     v79 = 0;
-    v80 = a3;
+    v80 = vertices_output;
     do
     {
-        component = r_u32(v80);
-        centre = r_u32(a2);
-        w_u32(v80, component + centre);
-        component = r_u32(v80 + 4u);
-        centre = r_u32(a2 + 4u);
-        w_u32(v80 + 4u, component + centre);
+        component = v80[0];
+        centre = centre_output[0];
+        v80[0] = component + centre;
+        component = v80[1];
+        centre = centre_output[1];
+        v80[1] = component + centre;
         ++v79;
-        component = r_u32(v80 + 8u);
-        centre = r_u32(a2 + 8u);
-        w_u32(v80 + 8u, component + centre);
-        v80 += 16u;
+        component = v80[2];
+        centre = centre_output[2];
+        v80[2] = component + centre;
+        v80 += 4u;
     } while (v79 < a4);
     return 1;
 }
@@ -1190,7 +1188,7 @@ LABEL_39:
         if (a9 == 23)
         {
             v38 = *SF_DRAFT_PTR(__int16, (*SF_DRAFT_PTR(_DWORD, (v17 + 24)) + 6));
-            if ((__int16)a2 != (*SF_DRAFT_PTR(uint32, 0x80116AB0u)) || (sub_80068720(a1), (__int16)a2 != (*SF_DRAFT_PTR(uint32, 0x80116AB0u))) || !(*SF_DRAFT_PTR(uint8, 0x801168D1u)))
+            if ((__int16)a2 != (*SF_DRAFT_PTR(uint32, 0x80116AB0u)) || (sf_draft_call(0x80068720u, 1u, (const uint32[]){(uint32)a1}), (__int16)a2 != (*SF_DRAFT_PTR(uint32, 0x80116AB0u))) || !(*SF_DRAFT_PTR(uint8, 0x801168D1u)))
             {
                 v70 = 0;
                 v38 -= a4;

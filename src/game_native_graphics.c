@@ -207,17 +207,19 @@ uint32 sub_800E7CA4(void)
 void sub_800EB714(uint32 matrix)
 {
     uint32 i, values[5];
+    volatile uint32 *words = SF_DRAFT_PTR(uint32, matrix);
     for (i = 0; i < 5u; ++i)
-        values[i] = r_u32(matrix + i * 4u);
+        values[i] = words[i];
     for (i = 0; i < 5u; ++i)
         xport_gte_write_control(i, values[i]);
 }
 
 void sub_800EB7A4(uint32 matrix)
 {
-    uint32 x = r_u32(matrix + 20u);
-    uint32 y = r_u32(matrix + 24u);
-    uint32 z = r_u32(matrix + 28u);
+    volatile uint32 *words = SF_DRAFT_PTR(uint32, matrix);
+    uint32 x = words[5];
+    uint32 y = words[6];
+    uint32 z = words[7];
     xport_gte_write_control(5u, x);
     xport_gte_write_control(6u, y);
     xport_gte_write_control(7u, z);

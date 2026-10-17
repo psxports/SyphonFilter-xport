@@ -4,7 +4,7 @@ uint32 sf_draft_call(uint32 target, uint32 argc, const uint32 *args);
 extern sint32 sub_800E5184(uint32 rectangle, uint8 red, uint8 green, uint8 blue);
 extern uint32 sub_800E9DB4(uint32 data, uint32 descriptor);
 
-extern uint32 sub_800ED830();
+extern uint32 sub_800ED830(uint8 command, uint32 parameter, uint32 result);
 extern sint32 sub_800FE7B4(sint16 mode);
 
 /* TODO Integrate guest pointer and missing SDK adapters before use */
@@ -180,53 +180,46 @@ sint32 sub_8008BAB8(uint32 output, uint32 format, uint32 unit, uint32 detail, ui
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 uint32 sub_800282C4(sint32 a1, sint32 a2, sint32 a3)
 {
+    uint32 table, index = 0u, descriptor;
+    sint32 type, variant;
     FUNCTION_MARKER(0x800282C4u, "SCUS_942.40");
-    int v3;
-    int v4;
-    int *result;
-    int v6;
-
-    v3 = *SF_DRAFT_PTR(_DWORD, (a1 + 24));
-    v4 = 0;
-    if (!v3)
-        return (*SF_DRAFT_PTR(uint32, 0x8010B67Cu));
-    while (1)
+    table = r_u32((uint32)a1 + 24u);
+    if (!table)
+        return 0x8010B67Cu;
+    for (;;)
     {
-        result = SF_DRAFT_PTR(int, (v3 + 24 * v4));
-        v6 = *SF_DRAFT_PTR(__int16, result);
-        if (v6 < 0 || !*SF_DRAFT_PTR(_WORD, result) || v6 == a2 && (!*(SF_DRAFT_PTR(_WORD, result) + 1) || *(SF_DRAFT_PTR(__int16, result) + 1) == a3))
-            break;
-        ++v4;
+        descriptor = table + 24u * index;
+        type = r_s16(descriptor);
+        if (type <= 0)
+            return descriptor;
+        if (type == a2)
+        {
+            variant = r_s16(descriptor + 2u);
+            if (!variant || variant == a3)
+                return descriptor;
+        }
+        ++index;
     }
-    return sf_draft_guest_address(result);
 }
 
 // FUNCTION_MARKER 0x8003545Cu 0x8003545c
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_8003545C(sint32 a1)
+sint32 sub_8003545C(sint32 mode)
 {
     FUNCTION_MARKER(0x8003545Cu, "SCUS_942.40");
-    int v1;
-    int v2;
-    int v3;
-    int v4;
-    int v5;
-
-    v1 = 0;
-    v2 = (*SF_DRAFT_PTR(uint32, 0x8010BB40u));
-    v3 = 0;
-    (*SF_DRAFT_PTR(uint32, 0x8010BB40u)) = a1;
-    (*SF_DRAFT_PTR(uint32, 0x8010BB48u)) = (int)SF_DRAFT_PTR(uint32, 0x80128E90u)[96 * a1];
-    v4 = 96 * v2;
-    do
+    uint32 previous = r_u32(0x8010BB40u);
+    uint32 source = 384u * previous;
+    uint32 offset = 0u;
+    uint32 index;
+    w_u32(0x8010BB40u, (uint32)mode);
+    w_u32(0x8010BB48u, 0x80128E90u + 384u * (uint32)mode);
+    for (index = 0u; index < 16u; ++index)
     {
-        v5 = SF_DRAFT_PTR(uint32, 0x80128EA0u)[v4];
-        v4 += 6;
-        ++v1;
-        *SF_DRAFT_PTR(_DWORD, (v3 + (*SF_DRAFT_PTR(uint32, 0x8010BB48u)) + 16)) = v5;
-        v3 += 24;
-    } while (v1 < 16);
-    return v2;
+        uint32 counter = r_u32(0x80128EA0u + source);
+        source += 24u;
+        w_u32(r_u32(0x8010BB48u) + offset + 16u, counter);
+        offset += 24u;
+    }
+    return (sint32)previous;
 }
 
 // FUNCTION_MARKER 0x8001B51Cu 0x8001b51c

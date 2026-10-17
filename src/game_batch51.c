@@ -1,6 +1,6 @@
 #include "game_draft.h"
 /* TODO Resolve exact missing SDK declarations and adapters */
-extern uint32 sub_80019550();
+extern uint32 sub_80019550(uint32 object, uint32 output);
 extern uint32 sub_80019580();
 extern uint32 sub_8004AC64();
 
@@ -81,14 +81,13 @@ sint32 sub_8004B7C4(sint16 a1)
 
 // FUNCTION_MARKER 0x80087660u 0x80087660
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_80087660(sint32 a1)
+void sub_80087660(sint32 a1)
 {
     FUNCTION_MARKER(0x80087660u, "SCUS_942.40");
     int v1 = SF_DRAFT_GP;
     int v3;
     int v4;
     _BYTE *v5;
-    int result;
     _BYTE *i;
 
     if (a1)
@@ -97,7 +96,7 @@ sint32 sub_80087660(sint32 a1)
         v4 = *SF_DRAFT_PTR(_DWORD, (a1 + 24));
         v5 = SF_DRAFT_PTR(_BYTE, r_u32(a1));
         if (v4)
-            result = sub_80087660(v4);
+            sub_80087660(v4);
         for (i = v5; v3 > 0; i = v5)
         {
             v5[22] = 0;
@@ -105,14 +104,13 @@ sint32 sub_80087660(sint32 a1)
             v5[20] = 0;
             v5 += 44;
             --v3;
-            result = sub_800C7B68(*SF_DRAFT_PTR(_DWORD, (v1 + 3324)), sf_draft_guest_address(i));
+            sub_800C7B68(*SF_DRAFT_PTR(_DWORD, (v1 + 3324)), sf_draft_guest_address(i));
         }
         *SF_DRAFT_PTR(_DWORD, a1) = 0;
         *SF_DRAFT_PTR(_BYTE, (a1 + 20)) = 0;
         *SF_DRAFT_PTR(_DWORD, (a1 + 24)) = 0;
         *SF_DRAFT_PTR(_WORD, (a1 + 12)) = 0;
     }
-    return result;
 }
 
 // FUNCTION_MARKER 0x80049D20u 0x80049d20
@@ -406,7 +404,7 @@ sint32 sub_8003477C(void)
     {
         v3 = *v2++;
         ++v0;
-        v4 = SF_DRAFT_PTR(int, SF_DRAFT_PTR(uint32, 0x8010BCC0u)[6 * v3]);
+        v4 = SF_DRAFT_PTR(int, 0x8010BCC0u + 24u * (uint32)v3);
         v5 = v4[1];
         v6 = v4[2];
         v7 = v4[3];

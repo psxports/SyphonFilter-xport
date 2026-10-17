@@ -1,0 +1,50 @@
+#include "game_draft.h"
+
+uint32 sub_80148770(void);
+
+uint32 sf_debug_fast_path_enabled(void)
+{
+#ifdef _DEBUG
+    static sint32 enabled = -1;
+    if (enabled < 0)
+    {
+        const char *value = getenv("SF_DEBUG_FAST_PATH");
+        enabled = value == NULL || strcmp(value, "0") != 0;
+    }
+    return (uint32)enabled;
+#else
+    return 0u;
+#endif
+}
+
+void sf_debug_flow_update(void)
+{
+#ifdef _DEBUG
+    static uint32 new_game_requested;
+    static uint32 briefing_input_owned;
+    uint32 phase;
+    if (!sf_debug_fast_path_enabled())
+        return;
+    phase = r_u32(0x80115C78u);
+    if (phase == 4u && r_u32(0x8014A8B0u) < 7u
+        && r_u32(0x8014A818u) == 7u && r_u32(0x8014B5A0u) != 0u
+        && r_u8(0x80141A20u) == 0u && !new_game_requested)
+    {
+        new_game_requested = 1u;
+        w_u32(0x8014A8F0u, 0u);
+        fprintf(stderr, "SF Debug fast path: initialized New Game\n");
+        sub_80148770();
+    }
+    /* Briefing confirmation runs the existing level-loader branch */
+    if (phase == 8u)
+    {
+        xport_input_override(1, 0x40u);
+        briefing_input_owned = 1u;
+    }
+    else if (briefing_input_owned)
+    {
+        xport_input_override(0, 0u);
+        briefing_input_owned = 0u;
+    }
+#endif
+}

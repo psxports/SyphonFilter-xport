@@ -169,7 +169,7 @@ sint32 sub_80076380(void)
         v7 = SF_DRAFT_PTR(int, 0x80130F10u);
         do
         {
-            v8 = (_DWORD *)*v7;
+            v8 = SF_DRAFT_PTR(uint32, (uint32)*v7);
             v9 = *SF_DRAFT_PTR(_DWORD, (*v7 + 4));
             if (v6 >= v9)
             {
@@ -183,7 +183,7 @@ sint32 sub_80076380(void)
                         v1 = v8[1];
                 }
             }
-            else if (v8[5] < 500)
+            else if ((sint32)v8[5] < 500)
             {
                 v2 = *SF_DRAFT_PTR(_DWORD, (*v7 + 4));
                 break;
@@ -192,16 +192,16 @@ sint32 sub_80076380(void)
             ++v7;
         } while (v5 < *SF_DRAFT_PTR(_DWORD, (v0 + 3852)));
     }
-    if (v1 >= 0 && v6 - v1 < 500)
+    if (v1 >= 0 && (sint32)((uint32)v6 - (uint32)v1) < 500)
         v3 = v1;
     if (v2 < 0)
         goto LABEL_28;
     v15 = 0;
-    if (v2 - v6 < 500)
+    if ((sint32)((uint32)v2 - (uint32)v6) < 500)
     {
         v4 = v2;
     LABEL_28:
-        v15 = v4 << 16;
+        v15 = (sint32)((uint32)v4 << 16);
     }
     if (v15 >> 16 && (v16 = (v15 >> 16) - v3, v3))
     {
@@ -887,139 +887,68 @@ LABEL_18:
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 sint32 sub_80081A30(sint32 a1, unsigned __int8 a2)
 {
-    FUNCTION_MARKER(0x80081A30u, "SCUS_942.40");
-    int v2 = SF_DRAFT_GP;
-    int v3;
-    int v4;
-    int *v5;
-    int v6;
-    int v8;
-    int result;
-    int v10 = SF_DRAFT_GP;
-    int v11;
-    int v12;
-    int v13;
-    int v14;
-    int v15 = SF_DRAFT_GP;
-    int **v16;
-    int *v17;
-    int *v18;
-    int v19;
-    char *v20;
-    char *v21;
-    _DWORD **v22;
-    int v23;
-    int v24;
-    _DWORD *v25;
-    _DWORD **v26;
-    int v27;
-    _DWORD *v28;
-    int v29;
-    void *v30;
-    int v31;
-    _DWORD v32[3];
-    char v33[2];
-    int v34;
-    int v35;
-    int v36;
-    int v37;
+    struct
+    {
+        uint32 records[4];
+        uint16 lengths[4];
+    } chunks;
 
-    v3 = a1;
-    v4 = 16 * a1;
-    v5 = SF_DRAFT_PTR(int, (*SF_DRAFT_PTR(_DWORD, (v2 + 3372)) + 60 * a1));
-    v6 = *v5;
-    if (*SF_DRAFT_PTR(char, (*SF_DRAFT_PTR(_DWORD, (*v5 + 16)) + 35)) == -128)
+    uint32 terrain, object, descriptor, state, step, sector, callback;
+    uint16 initial_length;
+    sint32 count, last, i;
+    FUNCTION_MARKER(0x80081A30u, "SCUS_942.40");
+    terrain = r_u32(SF_DRAFT_GP + 3372u) + 60u * (uint32)a1;
+    object = r_u32(terrain);
+    if (r_s8(r_u32(object + 16u) + 35u) == -128)
         return sub_80080494(a1);
-    v8 = (*SF_DRAFT_PTR(uint32, 0x80116BA4u)) + v4;
-    result = sub_8008012C(*v5, (*SF_DRAFT_PTR(uint32, 0x80116BA4u)) + v4, sf_draft_guest_address(v32));
-    v11 = result;
-    if (!result)
-        return result;
-    v12 = result - 1;
-    if (result < 0)
+    descriptor = r_u32(0x80116BA4u) + 16u * (uint32)a1;
+    count = sub_8008012C((sint32)object, (sint32)descriptor, sf_draft_guest_address(&chunks));
+    if (!count)
+        return 0;
+    last = (sint32)((uint32)count - 1u);
+    if (count < 0)
     {
-        a1 = v3;
-        *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v6 + 16)) + 32)) |= 0x80000000;
+        state = r_u32(object + 16u);
+        w_u32(state + 32u, r_u32(state + 32u) | 0x80000000u);
         return sub_80080494(a1);
     }
-    LOWORD(v36) = *SF_DRAFT_PTR(_DWORD, (v10 + 3332));
-    HIWORD(v36) = v36;
-    LOWORD(v37) = v36;
-    HIWORD(v37) = v36;
-    v34 = v36;
-    v35 = v37;
-    v13 = 0;
-    v14 = sub_800EDB24(v8 + 4);
-    if (v11 > 0)
+    initial_length = (uint16)r_u32(SF_DRAFT_GP + 3332u);
+    for (i = 0; i < 4; ++i)
+        chunks.lengths[i] = initial_length;
+    sector = (uint32)sub_800EDB24(descriptor + 4u);
+    for (i = 0; i < count; ++i)
+        w_u32(terrain + 4u + 4u * (uint32)i, r_u32(chunks.records[i]));
+    if (last > 0)
     {
-        v16 = (int **)v32;
-        v17 = v5;
-        do
+        step = r_u32(SF_DRAFT_GP + 3332u) << 11;
+        for (i = count - 1; i > 0; --i)
         {
-            v18 = *v16++;
-            ++v13;
-            v17[1] = *v18;
-            ++v17;
-        } while (v13 < v11);
-    }
-    v19 = v11 - 1;
-    result = sf_draft_guest_address(v33);
-    if (v12 > 0)
-    {
-        v20 = &v33[2 * v12];
-        v21 = (char *)v32 + 2 * v12;
-        v22 = (_DWORD **)&v32[v12];
-        v23 = *SF_DRAFT_PTR(_DWORD, (v15 + 3332)) << 11;
-        do
-        {
-            result = **(v22 - 1) + v23;
-            if (result == **v22)
+            if (r_u32(chunks.records[i - 1]) + step == r_u32(chunks.records[i]))
             {
-                result = *(uint16 *)v20 + *((uint16 *)v21 + 8);
-                *(_WORD *)v20 = result;
-                *((_WORD *)v21 + 8) = 0;
-                if (v19 == v12)
+                chunks.lengths[i - 1] = (uint16)(chunks.lengths[i - 1] + chunks.lengths[i]);
+                chunks.lengths[i] = 0;
+                if (i == last)
                 {
-                    v12 = v19 - 1;
-                    --v11;
+                    last = i - 1;
+                    --count;
                 }
             }
-            v20 -= 2;
-            v21 -= 2;
-            --v19;
-            --v22;
-        } while (v19 > 0);
+        }
     }
-    v24 = 0;
-    if (v11 > 0)
+    for (i = 0; i < count; ++i)
     {
-        v25 = v32;
-        v26 = (_DWORD **)v32;
-        do
+        sint16 length = (sint16)chunks.lengths[i];
+        if (length)
         {
-            v27 = *((__int16 *)v25 + 8);
-            if (*((_WORD *)v25 + 8))
-            {
-                v28 = *v26;
-                if (v24 >= v12)
-                    v30 = SF_DRAFT_PTR(void, 0x80080758u);
-                else
-                    v30 = SF_DRAFT_PTR(void, 0x80080748u);
-                v31 = v3;
-                sub_800823B0(*v28, v14, v27, a2, (sint32)sf_draft_guest_address(v30), v3);
-            }
-            ++v26;
-            v25 = SF_DRAFT_PTR(_DWORD, ((char *)v25 + 2));
-            ++v24;
-            if ((*SF_DRAFT_PTR(uint8, 0x80115C88u)))
-                v29 = *SF_DRAFT_PTR(_DWORD, (v15 + 3332)) << 11;
-            else
-                v29 = *SF_DRAFT_PTR(_DWORD, (v15 + 3332));
-            v14 += v29;
-            result = v24 < v11;
-        } while (v24 < v11);
+            callback = i < last ? 0x80080748u : 0x80080758u;
+            sub_800823B0((sint32)r_u32(chunks.records[i]), (sint32)sector, length, a2, (sint32)callback, a1);
+        }
+        step = r_u32(SF_DRAFT_GP + 3332u);
+        if (r_u8(0x80115C88u))
+            step <<= 11;
+        sector += step;
     }
-    return result;
+    return 0;
 }
 
 // FUNCTION_MARKER 0x80034450u 0x80034450

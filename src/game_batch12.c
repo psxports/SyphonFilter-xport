@@ -4,7 +4,7 @@ __declspec(noreturn) void sf_draft_unbound_stack_field(uint32 function, uint32 o
 /* TODO Resolve exact missing SDK declarations and adapters */
 extern uint32 sub_8006E6A8(uint32 object, sint32 count, sint32 stride, uint32 data, uint32 first, uint32 second, uint32 flag1, uint32 flag2, uint32 optional);
 extern sint32 sub_80089624(sint32, sint32, sint32, sint32, sint32);
-extern uint32 sub_800DB3C4();
+extern uint32 sub_800DB3C4(uint32 input, uint32 output);
 extern uint32 sub_800EA904(sint32 value);
 
 /* TODO Integrate guest pointer and missing SDK adapters before use */
@@ -14,6 +14,11 @@ extern uint32 sub_800EA904(sint32 value);
 sint32 sub_8007159C(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9, uint32 a10)
 {
     FUNCTION_MARKER(0x8007159Cu, "SCUS_942.40");
+    uint32 *a1_view = SF_DRAFT_PTR(uint32, a1);
+    uint32 *a2_view = SF_DRAFT_PTR(uint32, a2);
+    uint32 *a3_view = SF_DRAFT_PTR(uint32, a3);
+    uint32 *a4_view = SF_DRAFT_PTR(uint32, a4);
+    uint32 *a10_view = SF_DRAFT_PTR(uint32, a10);
     int v12;
     int v13;
     int v14;
@@ -51,10 +56,8 @@ sint32 sub_8007159C(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9, uint3
     uint32 v46;
     uint32 v47;
     int v48;
-    uint32 v49;
     int v50;
     int v51;
-    int v52;
     int v53;
     int result;
     uint32 v55;
@@ -106,12 +109,10 @@ sint32 sub_8007159C(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9, uint3
     int v115;
     int v116;
     int v117;
-    uint32 v118;
     uint32 v119;
     uint32 v120;
 
     v12 = 0;
-    v118 = a2;
     v119 = a4;
     v120 = a9;
     do
@@ -129,10 +130,10 @@ sint32 sub_8007159C(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9, uint3
             v13 = -1;
             if (!v12)
             {
-                v25 = (sint32)r_u32(a1);
-                v14 = (sint32)r_u32(a1 + 4u);
-                v15 = (sint32)r_u32(a1 + 8u);
-                v16 = (sint32)r_u32(a1 + 12u);
+                v25 = (sint32)a1_view[0];
+                v14 = (sint32)a1_view[1];
+                v15 = (sint32)a1_view[2];
+                v16 = (sint32)a1_view[3];
                 scan_vector[0] = v25;
                 scan_vector[1] = v14;
                 scan_vector[2] = v15;
@@ -140,7 +141,7 @@ sint32 sub_8007159C(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9, uint3
         }
         v17 = 0x7FFFFFFF;
         v18 = v12;
-        if (v12 < (sint32)r_u32(a10))
+        if (v12 < (sint32)a10_view[0])
         {
             v19 = (a9 + 4u * (uint32)v12);
             do
@@ -199,7 +200,7 @@ sint32 sub_8007159C(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9, uint3
                     }
                 }
             LABEL_30:
-                v25 = (sint32)r_u32(a10);
+                v25 = (sint32)a10_view[0];
                 v18 = (sint32)((uint32)v18 + 1u);
                 v19 += 4u;
             } while (v18 < v25);
@@ -220,32 +221,32 @@ sint32 sub_8007159C(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9, uint3
             {
                 sub_800EBA78(sf_draft_guest_address(contact_normals[1]), sf_draft_guest_address(&contact_normals[0][0]), a3);
                 sub_800C720C(a3, a3);
-                v14 = (sint32)r_u32(a1);
-                v15 = (sint32)r_u32(a3);
+                v14 = (sint32)a1_view[0];
+                v15 = (sint32)a3_view[0];
                 v38 = sub_800C6D4C(v14, v15);
-                v14 = (sint32)r_u32(a1 + 4u);
-                v15 = (sint32)r_u32(a3 + 4u);
+                v14 = (sint32)a1_view[1];
+                v15 = (sint32)a3_view[1];
                 v39 = sub_800C6D4C(v14, v15);
-                v14 = (sint32)r_u32(a1 + 8u);
-                v15 = (sint32)r_u32(a3 + 8u);
+                v14 = (sint32)a1_view[2];
+                v15 = (sint32)a3_view[2];
                 v40 = sub_800C6D4C(v14, v15);
                 v40 = (sint32)((uint32)v38 + (uint32)v39 + (uint32)v40);
-                w_u32(v119, (uint32)(v40));
-                v41 = sub_800C6D4C((sint32)r_u32(a3), v40);
-                v42 = (sint32)r_u32(a3 + 4u);
+                a4_view[0] = (uint32)(v40);
+                v41 = sub_800C6D4C((sint32)a3_view[0], v40);
+                v42 = (sint32)a3_view[1];
                 residual[0] = v41;
-                residual[1] = sub_800C6D4C(v42, (sint32)r_u32(v119));
-                residual[2] = sub_800C6D4C((sint32)r_u32(a3 + 8u), (sint32)r_u32(v119));
-                projected[0] = (sint32)((uint32)(sint32)r_u32(a1) - (uint32)residual[0]);
-                projected[1] = (sint32)((uint32)(sint32)r_u32(a1 + 4u) - (uint32)residual[1]);
-                projected[2] = (sint32)((uint32)(sint32)r_u32(a1 + 8u) - (uint32)residual[2]);
+                residual[1] = sub_800C6D4C(v42, (sint32)a4_view[0]);
+                residual[2] = sub_800C6D4C((sint32)a3_view[2], (sint32)a4_view[0]);
+                projected[0] = (sint32)((uint32)(sint32)a1_view[0] - (uint32)residual[0]);
+                projected[1] = (sint32)((uint32)(sint32)a1_view[1] - (uint32)residual[1]);
+                projected[2] = (sint32)((uint32)(sint32)a1_view[2] - (uint32)residual[2]);
             }
             else if (v12 >= 2)
             {
-                v41 = (sint32)r_u32(a1);
-                v43 = (sint32)r_u32(a1 + 4u);
-                v44 = (sint32)r_u32(a1 + 8u);
-                v45 = (sint32)r_u32(a1 + 12u);
+                v41 = (sint32)a1_view[0];
+                v43 = (sint32)a1_view[1];
+                v44 = (sint32)a1_view[2];
+                v45 = (sint32)a1_view[3];
                 projected[0] = v41;
                 projected[1] = v43;
                 projected[2] = v44;
@@ -259,9 +260,9 @@ sint32 sub_8007159C(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9, uint3
                 projected[0] = sub_800C6D4C(contact_normals[0][0], v17);
                 projected[1] = sub_800C6D4C(contact_normals[0][1], v17);
                 projected[2] = sub_800C6D4C(contact_normals[0][2], v17);
-                residual[0] = (sint32)((uint32)(sint32)r_u32(a1) - (uint32)projected[0]);
-                residual[1] = (sint32)((uint32)(sint32)r_u32(a1 + 4u) - (uint32)projected[1]);
-                residual[2] = (sint32)((uint32)(sint32)r_u32(a1 + 8u) - (uint32)projected[2]);
+                residual[0] = (sint32)((uint32)(sint32)a1_view[0] - (uint32)projected[0]);
+                residual[1] = (sint32)((uint32)(sint32)a1_view[1] - (uint32)projected[1]);
+                residual[2] = (sint32)((uint32)(sint32)a1_view[2] - (uint32)projected[2]);
             }
             v46 = (a9 + 4u * (uint32)v13);
             v47 = v120;
@@ -279,38 +280,37 @@ sint32 sub_8007159C(uint32 a1, uint32 a2, uint32 a3, uint32 a4, uint32 a9, uint3
         if (v12 != 1)
             goto LABEL_52;
         sub_800D9580(sf_draft_guest_address(&residual[0]), v119);
-        v14 = (sint32)r_u32(v119);
+        v14 = (sint32)a4_view[0];
         if (v14)
         {
-            w_u32(a3, (uint32)(sub_800C6D90(residual[0], v14)));
-            w_u32(a3 + 4u, (uint32)(sub_800C6D90(residual[1], (sint32)r_u32(v119))));
-            w_u32(a3 + 8u, (uint32)(sub_800C6D90(residual[2], (sint32)r_u32(v119))));
+            a3_view[0] = (uint32)(sub_800C6D90(residual[0], v14));
+            a3_view[1] = (uint32)(sub_800C6D90(residual[1], (sint32)a4_view[0]));
+            a3_view[2] = (uint32)(sub_800C6D90(residual[2], (sint32)a4_view[0]));
             goto LABEL_52;
         }
     LABEL_51:
-        w_u32(a3, (uint32)(0));
-        w_u32(a3 + 4u, (uint32)(0));
-        w_u32(a3 + 8u, (uint32)(0));
+        a3_view[0] = (uint32)(0);
+        a3_view[1] = (uint32)(0);
+        a3_view[2] = (uint32)(0);
         goto LABEL_52;
     }
     if (v12 == 3)
     {
-        w_u32(v119, (uint32)(0));
+        a4_view[0] = (uint32)(0);
         goto LABEL_51;
     }
 LABEL_52:
-    w_u32(a10, (uint32)(v12));
-    v49 = v118;
+    a10_view[0] = (uint32)(v12);
+    /* TODO Original zero-contact residual is unwritten and unused by 734E4 */
     if (!v12)
-        sf_draft_unbound_stack_field(0x8007159Cu, 0x20u);
+        return 1;
     v50 = residual[1];
     v51 = residual[2];
-    v52 = (sf_draft_unbound_stack_field(0x8007159Cu, 0x2Cu), 0u);
-    w_u32(v118, (uint32)(residual[0]));
-    w_u32(v49 + 4u, (uint32)(v50));
-    w_u32(v49 + 8u, (uint32)(v51));
-    w_u32(v49 + 12u, (uint32)(v52));
-    v53 = (sint32)r_u32(a10);
+    /* TODO Original residual fourth word is unwritten and unused by 734E4 */
+    a2_view[0] = (uint32)(residual[0]);
+    a2_view[1] = (uint32)(v50);
+    a2_view[2] = (uint32)(v51);
+    v53 = (sint32)a10_view[0];
     if (v53 == 2)
     {
         v55 = r_u32(a9);
@@ -377,7 +377,8 @@ LABEL_52:
         v55 = r_u32(a9);
         v56 = projected[1];
         v57 = projected[2];
-        v58 = (sf_draft_unbound_stack_field(0x8007159Cu, 0x1Cu), 0u);
+        /* TODO Original projected fourth word is unwritten; native padding is zero */
+        v58 = 0;
         w_u32(v55 + 104u, (uint32)(projected[0]));
         w_u32(v55 + 108u, (uint32)(v56));
         w_u32(v55 + 112u, (uint32)(v57));

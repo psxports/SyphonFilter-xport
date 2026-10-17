@@ -12,6 +12,7 @@ const uint32 xport_spu_register_pointer_address = 0x801150F8u;
 
 uint32 sub_8001457C(void);
 void sf_native_graphics_bind_software_gpu(void);
+void sf_debug_flow_update(void);
 uint32 sf_native_reset_callbacks(void);
 
 void xport_main(void)
@@ -164,6 +165,7 @@ initialize:
             return;
         w_u32(0x801169A4u, r_u32(0x801169A4u) + 1u);
         sub_800D837C();
+        sf_debug_flow_update();
         switch (r_u32(0x80115C78u))
         {
             case 3u:

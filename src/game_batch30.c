@@ -101,7 +101,7 @@ sint32 sub_8001B224(uint32 a1, uint32 a2)
     uint32 camera;
     if (r_u8(0x8011921Au) != 0)
     {
-        uint32 angles[4];
+        uint32 angles[3];
         uint32 active;
         camera = r_u32(0x80115D84u);
         active = r_u32(camera + 0x94Cu);
@@ -110,12 +110,11 @@ sint32 sub_8001B224(uint32 a1, uint32 a2)
         {
             angles[1] = r_u32(camera + 0x988u);
             angles[2] = r_u32(camera + 0x98Cu);
-            angles[3] = r_u32(camera + 0x990u);
+            (void)r_u32(camera + 0x990u);
         }
         else
         {
-            /* TODO Recover meaningful unwritten input Y/Z at original SP+14/18 */
-            sf_draft_unbound_stack_field(0x8001B224u, 0x14u);
+            sf_native_inactive_camera_components(0x8001B224u, camera, 0x94Cu, angles + 1);
         }
         sub_800E0FE8((sint32)sf_draft_guest_address(angles), sf_draft_guest_address(forward));
     }
@@ -179,22 +178,36 @@ sint32 sub_80020258(void)
     uint32 position[4], origin[4], rotation[4], matrix[8];
     sint32 displacement[3], normal[3];
     sint16 angles[3];
-    uint32 index, z, mode;
+    uint32 index, z, mode, enabled, phase, transition;
+    enabled = r_u32(camera + 0x1B4u);
     position[0] = r_u32(camera + 0x1ECu);
-    if (r_u32(camera + 0x1B4u))
+    if (enabled)
     {
         for (index = 1; index < 4u; ++index)
             position[index] = r_u32(camera + 0x1ECu + 4u * index);
     }
     else
     {
-        /* TODO Recover meaningful unwritten position Y/Z at original SP+24/28 */
-        sf_draft_unbound_stack_field(0x80020258u, 0x24u);
+        /* TODO Bind position components left unwritten by an inactive camera */
+        position[1] = sf_native_camera_update_input(camera, 0u);
+        position[2] = sf_native_camera_update_input(camera, 1u);
+        position[3] = sf_native_camera_update_input(camera, 2u);
     }
+    enabled = r_u8(0x80119218u);
     w_u8(0x80119219u, 0);
-    if (r_u8(0x80119218u) && r_u32(0x801191ECu) != 4u && r_u32(0x801191ECu) != 11u && r_u32(0x801191F0u) != 3u)
+    mode = 0u;
+    if (enabled)
     {
-        mode = (r_u32(0x801191ECu) == 4u || r_u32(0x801191ECu) == 10u || r_u32(0x801191F0u) == 2u) ? 2u : 1u;
+        phase = r_u32(0x801191ECu);
+        if (phase != 4u && phase != 11u)
+        {
+            transition = r_u32(0x801191F0u);
+            if (transition != 3u)
+                mode = phase == 10u || transition == 2u ? 2u : 1u;
+        }
+    }
+    if (mode)
+    {
         sub_800189FC(r_u32(0x80115D84u), 0, mode, 1);
         camera = r_u32(0x80115D84u);
         for (index = 0; index < 4u; ++index)
@@ -206,16 +219,18 @@ sint32 sub_80020258(void)
         z = position[2];
         camera = r_u32(0x80115D84u);
         displacement[2] = (sint32)(z - origin[2]);
+        enabled = r_u32(camera + 0x94Cu);
         rotation[0] = r_u32(camera + 0x984u);
-        if (r_u32(camera + 0x94Cu))
+        if (enabled)
         {
             for (index = 1; index < 4u; ++index)
                 rotation[index] = r_u32(camera + 0x984u + 4u * index);
         }
         else
         {
-            /* TODO Recover meaningful unwritten rotation Y/Z at original SP+54/58 */
-            sf_draft_unbound_stack_field(0x80020258u, 0x54u);
+            /* TODO Bind rotation components left unwritten by an inactive camera */
+            rotation[1] = sf_native_camera_update_input(camera, 3u);
+            rotation[2] = sf_native_camera_update_input(camera, 4u);
         }
         angles[0] = (sint16)(0u - rotation[0]);
         angles[1] = (sint16)rotation[1];
@@ -234,8 +249,8 @@ sint32 sub_80020258(void)
     }
     else
     {
-        /* Native padding for the camera request's unused fourth orientation word */
-        matrix[3] = 0;
+        /* Preserve native orientation padding when no matrix was computed */
+        matrix[3] = r_u32(camera + 0xD3Cu);
     }
     camera = r_u32(0x80115D84u);
     matrix[0] = 1;
