@@ -1,8 +1,8 @@
 #include "game_draft.h"
 
-void sub_80149328(void)
+uint32 sub_80149328(void)
 {
-    FUNCTION_MARKER(0x80149328u, "TITLE.OVL");
+    FUNCTION_MARKER(0x80149328u, "FULL.TITLE.OVL");
     uint32 index, descriptor;
     uint8 rgb[3];
     bool dim;
@@ -53,7 +53,7 @@ void sub_80149328(void)
             w_u8(descriptor + 21u, rgb[1]);
             w_u8(descriptor + 22u, rgb[2]);
         }
-        return;
+        return 0u;
     }
 
     sub_801486A8();
@@ -62,4 +62,5 @@ void sub_80149328(void)
     for (index = 0u; index < 9u; ++index)
         w_u32(0x8010BAF4u + (index << 2), r_u32(0x8014A900u + (index << 2)));
     sub_80039708(1);
+    return 0u;
 }

@@ -1,9 +1,11 @@
 #include "game_draft.h"
+#include "psx_spu.h"
 
 uint32 sub_800F2C64(sint32 sequence, sint32 track, uint32 callback)
 {
     uint32 address;
     FUNCTION_MARKER(0x800F2C64u, "SCUS_942.40");
+    xport_libsnd_bind_sequence_mark_table(0x8013B988u);
     address = 0x8013B988u + 64u * (uint32)(sint32)(sint16)sequence + 4u * (uint32)(sint32)(sint16)track;
     w_u32(address, callback);
     return 0x8013B988u;
@@ -170,17 +172,22 @@ sint32 sub_800F4E24(sint32 sequence, sint32 track, sint32 bank, uint32 data)
     return (sint32)(prefix + bytes);
 }
 
-uint32 sub_800F2C94(uint32 data, sint32 bank, sint32 tracks)
+void sf_sequence_publish_callbacks_native(void)
 {
     static const uint32 callbacks[][2] = {{0x00u, 0x800F4C24u}, {0x04u, 0x800F4D04u}, {0x0Cu, 0x800F4A54u}, {0x08u, 0x800F4774u}, {0x10u, 0x800F4824u}, {0x14u, 0x800F2FA4u}, {0x1Cu, 0x800F33A4u}, {0x20u, 0x800F3474u}, {0x24u, 0x800F3544u}, {0x28u, 0x800F3634u}, {0x2Cu, 0x800F3774u}, {0x30u, 0x800F3874u}, {0x34u, 0x800F39B4u}, {0x38u, 0x800F3A24u}, {0x3Cu, 0x800F36E4u}, {0x40u, 0x800F3A94u}, {0x18u, 0x800F3024u}, {0x44u, 0x800F3B54u}, {0x48u, 0x800F3BE4u}, {0x4Cu, 0x800F3CA4u}, {0x50u, 0x800F3D34u}, {0x54u, 0x800F3DC4u}, {0x58u, 0x800F3F74u}, {0x5Cu, 0x800F4034u}, {0x60u, 0x800F40E4u}, {0x64u, 0x800F4194u}, {0x68u, 0x800F4244u}, {0x6Cu, 0x800F4304u}, {0x70u, 0x800F43B4u}, {0x74u, 0x800F4464u}, {0x78u, 0x800F4544u}, {0x7Cu, 0x800F45E4u}, {0x80u, 0x800F4684u}, {0x84u, 0x800F46B4u}, {0x88u, 0x800F46E4u}, {0x8Cu, 0x800F4714u}, {0x90u, 0x800F4744u}};
+    for (uint32 index = 0u; index < sizeof(callbacks) / sizeof(callbacks[0]); ++index)
+        w_u32(0x801287E0u + callbacks[index][0], callbacks[index][1]);
+}
+
+uint32 sub_800F2C94(uint32 data, sint32 bank, sint32 tracks)
+{
     uint32 mask, index, sequence = 0u, found = 0u;
     sint32 bytes;
     FUNCTION_MARKER(0x800F2C94u, "SCUS_942.40");
     mask = r_u32(0x80130F00u);
     if (mask != 0xFFFFFFFFu)
     {
-        for (index = 0u; index < sizeof(callbacks) / sizeof(callbacks[0]); ++index)
-            w_u32(0x801287E0u + callbacks[index][0], callbacks[index][1]);
+        sf_sequence_publish_callbacks_native();
         index = 0u;
         for (;;)
         {

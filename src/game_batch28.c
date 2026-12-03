@@ -1,9 +1,8 @@
 #include "game_draft.h"
-__declspec(noreturn) void sf_draft_unbound_stack_field(uint32 function, uint32 offset);
+#include "psx_spu.h"
+#include "batch.h"
 uint32 sf_gte_read_data(uint32 index);
-uint32 sub_80017DD4();
-uint32 sub_80017E18();
-uint32 sub_80080750();
+
 void sub_800C78C8(void);
 void sub_800D85A8(uint32 index);
 
@@ -12,669 +11,617 @@ void sf_draft_missing_gte_800D5680_1(sint32 *output1, sint32 *output2, sint32 *o
 uint32 sub_80017EA4(void);
 uint32 sub_8002D224(sint32 entity);
 sint32 sub_800E4C84(sint32 mode);
-uint32 sub_800EDA20();
-uint32 sub_800EF304();
-uint32 sub_800F5204();
+
 sint32 sub_800F9F40(uint32 voice, sint32 left, sint32 right);
 
-sint32 sub_800DF99C(sint32 a1, sint32 a2, uint32 a3)
+static sint32 sf_archive_header_output(uint32 filename, uint32 output, uint32 *native_output)
 {
-    FUNCTION_MARKER(0x800DF99Cu, "SCUS_942.40");
-    /* Guest handle stays numeric across file services */
-    int *a3_view = SF_DRAFT_PTR(int, a3);
-    int v5;
-    int result;
-    bool v7; // dc
-    int v8;
-    sint32 v9;
-    uint32 v10;
-    unsigned int v11;
-
-    v5 = sub_800DE414(2048);
-    if (!v5)
-        sub_800DDC34(1, 0, 0x800139E0u, 254);
-    if (!a1)
-        return 1;
-    v7 = sub_800DEEF4(a1, sf_draft_guest_address(&v10)) != 0;
-    result = 4;
-    if (!v7)
+    uint32 buffer, handle, transferred, header_size;
+    sint32 size;
+    buffer = sub_800DE414(2048);
+    if (!buffer)
     {
-        if (sub_800DF198((sint32)v10, v5, 0x800u, sf_draft_guest_address(&v11)))
-            goto LABEL_14;
-        v8 = *SF_DRAFT_PTR(_DWORD, (v5 + 16));
-        v9 = v8 < 2049;
-        if ((unsigned int)v8 < 0x800)
+        sub_800DDC34(1, 0, 0x800139E0, 254);
+        SF_DEBUG_OUTPUT(fprintf(stderr, "SF 800DF99C: required archive header allocation failed\n"));
+        abort();
+    }
+    if (!filename)
+        return 1;
+    if (sf_file_open_native(filename, &handle))
+        return 4;
+    if (sf_file_read_guest_native(handle, buffer, 2048, &transferred))
+    {
+        sf_file_close_native(&handle);
+        return 4;
+    }
+    header_size = r_u32(buffer + 16);
+    size = (sint32)header_size;
+    if (header_size < 2048)
+        size = 2048;
+    if (size > 2048)
+    {
+        sub_800DE4A4(buffer);
+        buffer = sub_800DE414(size);
+        if (!buffer)
         {
-            v8 = 2048;
-            v9 = 1;
+            sub_800DDC34(1, 0, 0x800139E0, 280);
+            SF_DEBUG_OUTPUT(fprintf(stderr, "SF 800DF99C: required expanded archive header allocation failed\n"));
+            abort();
         }
-        if (v9)
-            goto LABEL_15;
-        sub_800DE4A4(v5);
-        v5 = sub_800DE414(v8);
-        if (!v5)
-            sub_800DDC34(1, 0, 0x800139E0u, 280);
-        if (sub_800DF32C((sint32)v10) || sub_800DF198((sint32)v10, v5, v8, sf_draft_guest_address(&v11)))
+        if (sub_800DF32C(handle) || sf_file_read_guest_native(handle, buffer, (uint32)size, &transferred))
         {
-        LABEL_14:
-            sub_800DF3B0(sf_draft_guest_address(&v10));
+            sf_file_close_native(&handle);
             return 4;
         }
-        else
+    }
+    if (native_output)
+        *native_output = buffer;
+    else
+        w_u32(output, buffer);
+    sf_file_close_native(&handle);
+    return 0;
+}
+
+sint32 sub_800DF99C(uint32 filename, sint32 unused, uint32 output)
+{
+    FUNCTION_MARKER(0x800DF99C, "SCUS_942.40");
+    return sf_archive_header_output(filename, output, NULL);
+}
+
+sint32 sf_archive_header_load_native(uint32 filename, uint32 *output)
+{
+    return sf_archive_header_output(filename, 0, output);
+}
+
+static uint32 sf_interface_textures_values(uint32 archive, uint32 data)
+{
+    uint32 index, result = 0;
+    SF_TEXTURE_RESOURCE texture;
+    for (index = 0; index < 64; ++index)
+    {
+        uint32 name = r_u32(0x8010C058 + index * 4);
+        uint32 sprite = 0x801195D8 + index * 44;
+        result = data ? sf_texture_find_data_native(data, name, &texture) : sf_texture_find_native(archive, name, &texture);
+        if ((uint8)result)
         {
-        LABEL_15:
-            *a3_view = v5;
-            sub_800DF3B0(sf_draft_guest_address(&v10));
-            return 0;
+            uint32 colour;
+            if (sf_texture_upload_native(&texture) != 0)
+                result = 0;
+            if (sf_sprite_texture_native(&texture, sprite, 128, 128, 0, 0) != 0)
+                result = 0;
+            colour = r_u32(0x80115EFC);
+            w_u8(sprite + 20, colour);
+            w_u8(sprite + 21, colour >> 8);
+            w_u8(sprite + 22, colour >> 16);
+            if (index == 0)
+                sf_interface_palette_native(&texture);
+            sub_800DE31C(sprite, index - 44u < 15 ? 0 : 4);
         }
     }
-    return result;
+    return (uint8)result;
 }
 
-uint32 sub_80039CF4(sint32 a1)
+uint32 sub_80039CF4(sint32 archive)
 {
-    FUNCTION_MARKER(0x80039CF4u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v2;
-    int v3;
-    int *v4;
-    bool v5;
-    int *v6;
-    int v7;
-    char v9[48];
-    int v10;
-
-    v2 = 0;
-    v3 = 0;
-    v4 = SF_DRAFT_PTR(int, 0x8010C058u);
-    do
-    {
-        v5 = sub_80039718(a1, (*v4), sf_draft_guest_address(v9));
-        if (v5)
-        {
-            if (sub_800DDF84(sf_draft_guest_address(v9)))
-                v5 = 0;
-            v6 = &SF_DRAFT_PTR(uint32, 0x801195D8u)[v3];
-            if (sub_800DE120(sf_draft_guest_address(v9), sf_draft_guest_address(&SF_DRAFT_PTR(uint32, 0x801195D8u)[v3]), 128, 128, 0, 0))
-                v5 = 0;
-            v10 = (*SF_DRAFT_PTR(uint32, 0x80115EFCu));
-            *((_BYTE *)v6 + 20) = (*SF_DRAFT_PTR(uint32, 0x80115EFCu));
-            *((uint8 *)v6 + 21) = (uint8)((uint32)v10 >> 8);
-            *((uint8 *)v6 + 22) = (uint8)((uint32)v10 >> 16);
-            if (!v2)
-                sub_8003FD24(sf_draft_guest_address(v9));
-            if ((unsigned int)(v2 - 44) >= 0xF)
-                v7 = 4;
-            else
-                v7 = 0;
-            sub_800DE31C(sf_draft_guest_address(&SF_DRAFT_PTR(uint32, 0x801195D8u)[v3]), v7);
-        }
-        v3 += 11;
-        ++v2;
-        ++v4;
-    } while (v2 < 64);
-    return v5;
+    FUNCTION_MARKER(0x80039CF4, "SCUS_942.40");
+    return sf_interface_textures_values((uint32)archive, 0);
 }
 
-uint32 sub_800823B0(sint32 a1, sint32 a2, sint32 a3, uint32 a4, sint32 a9, sint32 a10)
+uint32 sf_interface_textures_data_native(uint32 archive_data)
+{
+    return sf_interface_textures_values(0, archive_data);
+}
+
+uint32 sub_800823B0(uint32 destination, uint32 source, sint32 length, uint8 immediate, uint32 callback, uint32 payload)
 {
     uint32 node;
-    uint32 predecessor = 0u;
-    uint32 request = 0u;
+    uint32 predecessor = 0;
+    uint32 request = 0;
     uint32 index;
-    FUNCTION_MARKER(0x800823B0u, "SCUS_942.40");
-    node = r_u32(SF_DRAFT_GP + (r_u32(0x80115C78u) != 0u ? 3796u : 3488u));
-    while (node != 0u)
+    FUNCTION_MARKER(0x800823B0, "SCUS_942.40");
+    node = r_u32(r_u32(0x80115C78) != 0 ? 0x80116B3C : 0x80116A08);
+    while (node != 0)
     {
-        uint32 payload = r_u32(node);
+        uint32 queued_request = r_u32(node);
         predecessor = node;
-        if (r_u32(payload) == (uint32)a1 && r_u32(payload + 24u) == (uint32)a10)
-            return 0u;
-        node = r_u32(predecessor + 8u);
+        if (r_u32(queued_request) == destination && r_u32(queued_request + 24) == payload)
+            return 0;
+        node = r_u32(predecessor + 8);
     }
-    for (index = 0u; index < 30u; ++index)
+    for (index = 0; index < 30; ++index)
     {
-        if (r_u32(0x8012BD44u + 36u * index) != 0u)
+        if (r_u32(0x8012BD44 + 36 * index) != 0)
         {
-            request = 0x8012BD28u + 36u * index;
-            w_u32(request, (uint32)a1);
-            w_u32(request + 4u, (uint32)a2);
-            w_u32(request + 8u, (uint32)a3);
-            w_u32(request + 24u, (uint32)a10);
-            w_u32(request + 16u, (uint32)a9);
-            w_u32(request + 20u, 0u);
-            w_u32(request + 28u, 0u);
-            w_u8(request + 12u, (uint8)a4);
+            request = 0x8012BD28 + 36 * index;
+            w_u32(request, destination);
+            w_u32(request + 4, source);
+            w_u32(request + 8, (uint32)length);
+            w_u32(request + 24, payload);
+            w_u32(request + 16, callback);
+            w_u32(request + 20, 0);
+            w_u32(request + 28, 0);
+            w_u8(request + 12, immediate);
             break;
         }
     }
-    if (request == 0u)
-        sub_800DDC34(1, 0, 0x8001236Cu, 108);
+    if (request == 0)
+        sub_800DDC34(1, 0, 0x8001236C, 108);
     {
-        uint32 head = r_u32(0x80115C78u) != 0u ? 0x80116B3Cu : 0x80116A08u;
+        uint32 head = r_u32(0x80115C78) != 0 ? 0x80116B3C : 0x80116A08;
         sub_800DE644(head, predecessor, request);
     }
-    if (r_u8(request + 12u) != 0u)
+    if (r_u8(request + 12) != 0)
         sub_8008294C(0);
     return request;
 }
 
-sint32 sub_800D2850(sint32 a1, uint32 a2)
+sint32 sub_800D2850(uint32 records, uint32 output)
 {
-    uint32 cursor = (uint32)a1 + 4u, chunk;
+    FUNCTION_MARKER(0x800D2850, "SCUS_942.40");
+    // original sha256: 10e7994ca2bca2063a2a23fd4c8942d5a54a3013527bec12e124c897f3aa5425
     sint32 min_x = 100000, min_z = 100000, min_y = 100000;
     sint32 max_x = -100000, max_z = -100000, max_y = -100000;
-    sint32 x, z, y;
-    sint32 *output = SF_DRAFT_PTR(sint32, a2);
-    FUNCTION_MARKER(0x800D2850u, "SCUS_942.40");
+    uint32 cursor = records + 4;
     for (;;)
     {
-        chunk = r_u32(cursor);
-        if (chunk == 0xFFFFFFFFu)
+        uint32 geometry = r_u32(cursor);
+        if (geometry == 0xFFFFFFFF)
             break;
-        x = r_s16(chunk + 8u);
-        z = r_s16(chunk + 10u);
-        y = r_s16(chunk + 16u);
+        sint32 x = r_s16(geometry + 8);
+        sint32 z = r_s16(geometry + 10);
+        sint32 lower_y = r_s16(geometry + 16);
         if (x < min_x)
             min_x = x;
         if (z < min_z)
             min_z = z;
-        x = r_s16(chunk + 12u);
-        z = r_s16(chunk + 14u);
-        if (y < min_y)
-            min_y = y;
-        y = r_s16(chunk + 18u);
+        x = r_s16(geometry + 12);
+        z = r_s16(geometry + 14);
+        sint32 upper_y = r_s16(geometry + 18);
         if (x > max_x)
             max_x = x;
         if (z > max_z)
             max_z = z;
-        if (y > max_y)
-            max_y = y;
-        cursor += 4u;
+        if (lower_y < min_y)
+            min_y = lower_y;
+        if (upper_y > max_y)
+            max_y = upper_y;
+        cursor += 4;
     }
-    output[0] = min_x;
-    output[1] = min_y;
-    output[2] = min_z;
-    output[4] = max_x;
-    output[5] = max_y;
-    output[6] = max_z;
+    w_u32(output, min_x);
+    w_u32(output + 4, min_y);
+    w_u32(output + 8, min_z);
+    w_u32(output + 16, max_x);
+    w_u32(output + 20, max_y);
+    w_u32(output + 24, max_z);
     return 0;
 }
 
-sint32 sub_800DB41C(uint32 a1)
+sint32 sub_800DB41C(uint32 object)
 {
-    FUNCTION_MARKER(0x800DB41Cu, "SCUS_942.40");
-    /* Unverified native draft with numeric matrix tree links */
-    _DWORD *a1_view = SF_DRAFT_PTR(_DWORD, a1);
-    int result;
-    int v3;
-    int v4;
-    int v5;
-    int v6;
-    int v7;
-    int v8;
-    int v9;
-    int v10;
-    int v11;
-    int v12;
-    int v13;
-
-    if (!a1_view)
+    FUNCTION_MARKER(0x800DB41C, "SCUS_942.40");
+    if (!object)
         return 24;
-    v3 = a1_view[8];
-    if (!v3)
+    uint32 local = r_u32(object + 32);
+    if (!local)
         return 43;
-    v4 = *SF_DRAFT_PTR(_DWORD, (v3 + 32));
-    if (v4)
+    uint32 parent = r_u32(local + 32);
+    if (parent)
     {
-        result = sub_800DB41C((*SF_DRAFT_PTR(_DWORD, (v3 + 32))));
+        sint32 result = sub_800DB41C(parent);
         if (result)
             return result;
-        v5 = a1_view[8];
-        if (*SF_DRAFT_PTR(_BYTE, (v5 + 44)) == 1)
-            sub_800EB0D4(v4, v5, a1);
-    }
-    else if (*SF_DRAFT_PTR(_BYTE, (v3 + 44)) == 1)
-    {
-        v6 = *SF_DRAFT_PTR(_DWORD, (v3 + 4));
-        v7 = *SF_DRAFT_PTR(_DWORD, (v3 + 8));
-        v8 = *SF_DRAFT_PTR(_DWORD, (v3 + 12));
-        *a1_view = *SF_DRAFT_PTR(_DWORD, v3);
-        a1_view[1] = v6;
-        a1_view[2] = v7;
-        a1_view[3] = v8;
-        v9 = *SF_DRAFT_PTR(_DWORD, (v3 + 20));
-        v10 = *SF_DRAFT_PTR(_DWORD, (v3 + 24));
-        v11 = *SF_DRAFT_PTR(_DWORD, (v3 + 28));
-        a1_view[4] = *SF_DRAFT_PTR(_DWORD, (v3 + 16));
-        a1_view[5] = v9;
-        a1_view[6] = v10;
-        a1_view[7] = v11;
-    }
-    *SF_DRAFT_PTR(_BYTE, (a1_view[8] + 44u)) = 0;
-    v12 = *SF_DRAFT_PTR(_DWORD, (a1_view[8] + 40u));
-    result = 0;
-    if (v12)
-    {
-        while (1)
+        local = r_u32(object + 32);
+        if (r_u8(local + 44) == 1)
         {
-            v13 = *SF_DRAFT_PTR(_DWORD, (v12 + 32));
-            if (!v13)
-                break;
-            *SF_DRAFT_PTR(_BYTE, (v13 + 44)) = 1;
-            v12 = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (v12 + 32)) + 36));
-            result = 0;
-            if (!v12)
-                return result;
+            MATRIX *left = (MATRIX *)psx_addr(parent, 32);
+            MATRIX *right = (MATRIX *)psx_addr(local, 32);
+            MATRIX *destination = (MATRIX *)psx_addr(object, 32);
+            if (!left || !right || !destination)
+                abort();
+            CompMatrixLV(left, right, destination);
         }
-        return 43;
     }
-    return result;
+    else if (r_u8(local + 44) == 1)
+    {
+        for (uint32 offset = 0; offset < 32; offset += 16)
+        {
+            uint32 word0 = r_u32(local + offset);
+            uint32 word1 = r_u32(local + offset + 4);
+            uint32 word2 = r_u32(local + offset + 8);
+            uint32 word3 = r_u32(local + offset + 12);
+            w_u32(object + offset, word0);
+            w_u32(object + offset + 4, word1);
+            w_u32(object + offset + 8, word2);
+            w_u32(object + offset + 12, word3);
+        }
+    }
+    local = r_u32(object + 32);
+    w_u8(local + 44, 0);
+    local = r_u32(object + 32);
+    uint32 child = r_u32(local + 40);
+    while (child)
+    {
+        uint32 child_local = r_u32(child + 32);
+        if (!child_local)
+            return 43;
+        w_u8(child_local + 44, 1);
+        child_local = r_u32(child + 32);
+        child = r_u32(child_local + 36);
+    }
+    return 0;
 }
 
-sint32 sub_800CD230(sint32 a1, sint32 a2, sint32 a3)
+sint32 sub_800CD230(uint32 object, sint32 identity, sint32 target)
 {
-    FUNCTION_MARKER(0x800CD230u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    _DWORD *v5;
-    int v6;
-    int result;
-    uint8 *v8;
-    int v9;
-    uint8 *v10;
-    int v11;
-    int v12;
-    int v13;
-    unsigned int i;
-
-    v5 = SF_DRAFT_PTR(_DWORD, sub_800CB6DC(a1, a2));
-    v6 = *SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (a1 + 16)) + 32));
-    result = 45;
-    if (v5)
+    FUNCTION_MARKER(0x800CD230, "SCUS_942.40");
+    uint32 record = sub_800CB6DC(object, identity);
+    uint32 metadata = r_u32(object + 16);
+    uint32 context = r_u32(metadata + 32);
+    if (!record)
+        return 45;
+    uint32 cursor = r_u32(record + 12);
+    for (;;)
     {
-        v8 = SF_DRAFT_PTR(uint8, v5[3]);
-        while (1)
+        if ((r_u8(cursor) >> 4) != 15)
+            return 0;
+        uint8 tag = r_u8(cursor + 1);
+        if (tag == target)
         {
-            result = 0;
-            if (*v8 >> 4 != 15)
-                break;
-            v9 = v8[1];
-            if (v9 == a3)
+            w_u32(record + 16, cursor);
+            w_u32(record + 20, tag);
+            return 0;
+        }
+        cursor += 2;
+        if (tag == 252)
+            return 46;
+        uint32 high = r_u8(cursor);
+        uint32 low = r_u8(cursor + 1);
+        cursor += 2;
+        sint32 count = r_s32(context + 4);
+        uint32 mask = (high << 8) | low;
+        for (sint32 component = 0; component < count; ++component)
+        {
+            uint8 format = r_u8(cursor);
+            if (mask & 1)
             {
-                result = 0;
-                v5[4] = sf_draft_guest_address(v8);
-                v5[5] = v9;
-                return result;
+                if (!(format & 0x80))
+                    cursor += 2;
+                else if (format & 0x40)
+                    cursor += 4;
+                else if (format & 0x20)
+                    cursor += 6;
+                else
+                    cursor += 3;
+                if (tag == 1 || component == 0)
+                    cursor += 3;
             }
-            v10 = v8 + 2;
-            if (v9 == 252)
-                return 46;
-            v11 = *v10;
-            v12 = v10[1];
-            v8 = v10 + 2;
-            v13 = 0;
-            for (i = v12 | (v11 << 8); v13 < (sint32)r_u32(v6 + 4); i >>= 1)
-            {
-                if ((i & 1) != 0)
-                {
-                    if ((*v8 & 0x80) != 0)
-                    {
-                        if ((*v8 & 0x40) != 0)
-                        {
-                            v8 += 4;
-                        }
-                        else if ((*v8 & 0x20) != 0)
-                        {
-                            v8 += 6;
-                        }
-                        else
-                        {
-                            v8 += 3;
-                        }
-                    }
-                    else
-                    {
-                        v8 += 2;
-                    }
-                    if (v9 == 1 || !v13)
-                        v8 += 3;
-                }
-                ++v13;
-            }
+            mask >>= 1;
         }
     }
-    return result;
 }
 
 sint32 sub_8003C8F0(void)
 {
+    uint32 index, record, result;
     FUNCTION_MARKER(0x8003C8F0u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int *v1;
-    int v2;
-
-    int *v6;
-    int v7;
-    int *v8;
-    int result;
-
-    v1 = SF_DRAFT_PTR(int, 0x8011BBF8u);
-    v2 = 0;
-    sub_800C7BB0((*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3376))), 0x8011BB44u);
-    sub_800C7BB0((*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3376))), 0x8011BB68u);
-    sub_800C7BB0((*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3376))), sf_draft_guest_address(&(*SF_DRAFT_PTR(uint32, 0x8011BBD4u))));
-    do
+    sub_800C7BB0(r_s32(0x80116998u), 0x8011BB44u);
+    sub_800C7BB0(r_s32(0x80116998u), 0x8011BB68u);
+    sub_800C7BB0(r_s32(0x80116998u), 0x8011BBD4u);
+    for (index = 0u; index < 5u; ++index)
+        sub_800C7BB0(r_s32(0x80116998u), 0x8011BBF8u + 24u * index);
+    if (r_u32(0x8011B318u) == 0u)
+        sub_800C7BB0(r_s32(0x80116998u), 0x8011B318u);
+    for (index = 0u; index < 2u; ++index)
     {
-        v6 = v1;
-        v1 += 6;
-        ++v2;
-        sub_800C7BB0((*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3376))), sf_draft_guest_address(v6));
-    } while (v2 < 5);
-    v7 = 0;
-    if (!(*SF_DRAFT_PTR(uint32, 0x8011B318u)))
-        sub_800C7BB0((*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3376))), sf_draft_guest_address(&(*SF_DRAFT_PTR(uint32, 0x8011B318u))));
-    v8 = SF_DRAFT_PTR(int, 0x8011BB8Cu);
-    do
-    {
-        if (!*v8)
-            sub_800C7BB0((*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3376))), sf_draft_guest_address(v8));
-        ++v7;
-        v8 += 9;
-    } while (v7 < 2);
-    if ((*SF_DRAFT_PTR(uint32, 0x8011B308u)) || (*SF_DRAFT_PTR(uint32, 0x8011B30Cu)) || (result = (*SF_DRAFT_PTR(uint32, 0x8011B310u))) != 0)
-    {
-        result = (*SF_DRAFT_PTR(uint32, 0x8011B33Cu));
-        if (!(*SF_DRAFT_PTR(uint32, 0x8011B33Cu)))
-            return sub_800C7BB0((*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3376))), sf_draft_guest_address(&(*SF_DRAFT_PTR(uint32, 0x8011B33Cu))));
+        record = 0x8011BB8Cu + 36u * index;
+        if (r_u32(record) == 0u)
+            sub_800C7BB0(r_s32(0x80116998u), record);
     }
-    return result;
+    if (r_u32(0x8011B308u) != 0u || r_u32(0x8011B30Cu) != 0u || r_u32(0x8011B310u) != 0u)
+    {
+        result = r_u32(0x8011B33Cu);
+        if (result == 0u)
+            return sub_800C7BB0(r_s32(0x80116998u), 0x8011B33Cu);
+        return (sint32)result;
+    }
+    return 0;
 }
 
-sint32 sub_80039778(uint32 a1, sint32 a2, sint32 a3)
+sint32 sub_80039778(uint32 group, sint32 count, sint32 records)
 {
-    FUNCTION_MARKER(0x80039778u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-    __int16 *a1_view = SF_DRAFT_PTR(__int16, a1);
-    int v5;
-    int v6;
-    int v7;
-    int result;
-    __int16 v9[8];
-
-    v5 = a3;
-    v6 = a2 - 1;
-    a1_view[1] = 0;
-    *a1_view = 0;
-    *((_DWORD *)a1_view + 2) = a3;
-    *((_DWORD *)a1_view + 1) = a2;
-    if (a2)
+    FUNCTION_MARKER(0x80039778, "SCUS_942.40");
+    uint16 position[2];
+    uint32 sprite, cursor = records, remaining = count, relative, sum;
+    sint32 average_x, average_y;
+    int produced = 0;
+    w_u16(group + 2, 0);
+    w_u16(group, 0);
+    w_u32(group + 8, cursor);
+    w_u32(group + 4, count);
+    if (remaining)
     {
         do
         {
-            v7 = v5;
-            v5 += 44;
-            sub_800DE2DC(v7, sf_draft_guest_address(v9));
-            --v6;
-            *a1_view += v9[0] - (*SF_DRAFT_PTR(uint16, 0x8012C7B0u));
-            a1_view[1] += v9[1] - (*SF_DRAFT_PTR(uint16, 0x8012C7B2u));
-        } while (v6 != -1);
+            sprite = cursor;
+            cursor += 44;
+            sf_sprite_position_native(sprite, position);
+            --remaining;
+            if (sprite)
+                produced = 1;
+            if (!produced)
+            {
+                SF_DEBUG_OUTPUT(fprintf(stderr, "SF 80039778: missing initial sprite position\n"));
+                abort();
+            }
+            relative = (uint32)position[0] - r_u16(0x8012C7B0);
+            sum = r_u16(group) + relative;
+            w_u16(group, (uint16)sum);
+            relative = (uint32)position[1] - r_u16(0x8012C7B2);
+            sum = r_u16(group + 2) + relative;
+            w_u16(group + 2, (uint16)sum);
+        } while (remaining);
     }
-    result = a1_view[1] / a2;
-    *a1_view /= a2;
-    a1_view[1] = result;
-    return result;
+    average_x = r_s16(group);
+    if (!count)
+        xport_mips_break(7);
+    average_x /= count;
+    average_y = r_s16(group + 2);
+    average_y /= count;
+    w_u16(group, (uint16)average_x);
+    w_u16(group + 2, (uint16)average_y);
+    return average_y;
 }
 
-sint32 sub_800BF158(sint32 a1)
+sint32 sub_800BF158(uint32 descriptor)
 {
-    uint32 descriptor = (uint32)a1, bank, slot, value, index;
-    sint16 sequence;
-    FUNCTION_MARKER(0x800BF158u, "SCUS_942.40");
-    bank = sub_800C2EE0((sint32)r_u32(descriptor + 8u));
-    if (bank == 0u)
+    FUNCTION_MARKER(0x800BF158, "SCUS_942.40");
+    uint32 bank = sub_800C2EE0(r_s32(descriptor + 8));
+    if (!bank)
         return 0;
-    value = r_u32(bank + 8u);
-    sequence = (sint16)sub_800C2FF4();
+    sint16 bank_id = (sint16)r_u32(bank + 8);
+    sint32 sequence = (sint16)sub_800C2FF4();
     if (sequence == -1)
         return 0;
-    slot = 0x8012FF98u + 4u * (uint32)(sint32)sequence;
+    uint32 slot = 0x8012FF98 + sequence * 4;
     w_u32(slot, descriptor);
-    /* TODO Missing SDK F5204 remains a fail-fast boundary */
-    if (r_s16(descriptor + 4u) == 0)
+    if (!r_s16(descriptor + 4))
     {
-        value = sub_800F5204(descriptor + 16u, (sint16)value);
-        w_u16(r_u32(slot) + 12u, (uint16)value);
-        sub_800F2C64(r_s16(r_u32(slot) + 12u), 0, 0x800C4B1Cu);
+        uint32 opened = sub_800F5204(descriptor + 16, bank_id);
+        w_u16(r_u32(slot) + 12, opened);
+        sint32 handle = r_s16(r_u32(slot) + 12);
+        sub_800F2C64(handle, 0, 0x800C4B1C);
+        return 1;
     }
-    else
+    sint32 count = r_s16(descriptor + 6);
+    uint32 opened = sub_800F2C94(descriptor + 16, bank_id, count);
+    w_u16(r_u32(slot) + 12, opened);
+    count = r_s16(descriptor + 6);
+    sint32 track = 0;
+    while (track < count)
     {
-        value = sub_800F2C94(descriptor + 16u, (sint16)value, r_s16(descriptor + 6u));
-        w_u16(r_u32(slot) + 12u, (uint16)value);
-        if (r_s16(descriptor + 6u) > 0)
-        {
-            index = 0u;
-            do
-            {
-                sub_800F2C64(r_s16(r_u32(slot) + 12u), (sint16)index, 0x800C4B1Cu);
-                ++index;
-            } while ((sint32)index < r_s16(descriptor + 6u));
-        }
+        sint32 handle = r_s16(r_u32(slot) + 12);
+        sub_800F2C64(handle, track, 0x800C4B1C);
+        count = r_s16(descriptor + 6);
+        ++track;
     }
     return 1;
 }
 
-sint32 sub_800CAED0(sint32 a1, sint32 a2)
+sint32 sub_800CAED0(uint32 view, sint32 packet_count)
 {
-    FUNCTION_MARKER(0x800CAED0u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v4;
-    int v5;
-    int v6;
-    int v7;
-    int v9;
-    int v10;
-    int *v11;
-    int v12;
-    int v13;
-
-    v4 = SF_DRAFT_PTR(uint8, (uint32)a1)[9];
-    v5 = 2 * v4;
-    v6 = SF_DRAFT_PTR(uint8, (uint32)a1)[10];
-    v7 = 0;
-    if (SF_DRAFT_PTR(uint32, 0x8013D560u)[10 * v4])
+    FUNCTION_MARKER(0x800CAED0, "SCUS_942.40");
+    uint8 index = r_u8(view + 9);
+    uint32 descriptor = 0x8013D560 + 40 * index;
+    uint32 existing = r_u32(descriptor);
+    uint8 exponent = r_u8(view + 10);
+    if (existing)
         return 0;
-    v9 = 2 * v4;
-    if (v5 < v5 + 2)
+    uint32 size = (uint32)4 << (exponent & 31);
+    for (uint32 offset = 0; offset < 40; offset += 20)
     {
-        v7 = (sint32)(4u << (v6 & 31));
-        v10 = v5 + 2;
-        v11 = &SF_DRAFT_PTR(uint32, 0x8013D560u)[10 * v4];
-        v12 = 10 * v4;
-        do
-        {
-            SF_DRAFT_PTR(uint32, 0x8013D560u)[v12] = v6;
-            SF_DRAFT_PTR(uint32, 0x8013D564u)[v12] = sub_800DE414((sint32)(4u << (v6 & 31)));
-            sub_800E9C44(0, 0, sf_draft_guest_address(v11));
-            v11 += 5;
-            ++v9;
-            v12 += 5;
-        } while (v9 < v10);
+        w_u32(descriptor + offset, exponent);
+        uint32 allocation = sub_800DE414(size);
+        w_u32(descriptor + offset + 4, allocation);
+        sub_800E9C44(0, 0, descriptor + offset);
     }
-    v13 = a2 << 6;
-    if (a2 > 0)
+    if (packet_count > 0)
     {
-        w_u32(0x801168BCu, 0x801550E0u);
-        w_u32(SF_DRAFT_GP + 0xC50u, 0x801550E0u + (uint32)v13);
-        w_u32(SF_DRAFT_GP + 0x83Cu, (uint32)v13);
-        w_u32(SF_DRAFT_GP + 0x840u, (uint32)v13);
-        w_u32(SF_DRAFT_GP + 0x848u, 0x801550E0u + 2u * (uint32)v13);
+        uint32 bytes = (uint32)packet_count << 6;
+        w_u32(0x801168BC, 0x801550E0);
+        w_u32(0x801168B8, 0x801550E0 + bytes);
+        w_u32(0x801164A4, bytes);
+        w_u32(0x801164A8, bytes);
+        w_u32(0x801164B0, 0x801550E0 + bytes + bytes);
     }
-    return 2 * v7;
+    return size << 1;
 }
 
-sint32 sub_800D5680(uint32 record_base)
+sint32 sub_800D5680(uint32 scratch, uint32 triangle, uint32 *fourth_vertex)
 {
-    FUNCTION_MARKER(0x800D5680u, "SCUS_942.40");
-    sint32 y0 = (sint32)sf_gte_read_data(12) >> 16;
-    sint32 y1 = (sint32)sf_gte_read_data(13) >> 16;
-    sint32 y2 = (sint32)sf_gte_read_data(14) >> 16;
-    sint32 maximum = y0, minimum = y0;
-    uint32 packed0, packed1;
-    sint32 flags;
-    if (maximum < y1)
-        maximum = y1;
-    if (minimum > y1)
-        minimum = y1;
-    if (maximum < y2)
-        maximum = y2;
-    if (minimum > y2)
-        minimum = y2;
+    uint32 first, second, third, descriptor;
+    sint16 depths[4];
+    sint32 minimum, maximum, coordinate;
+    uint32 index, count;
+    FUNCTION_MARKER(0x800D5680, "SCUS_942.40");
+    if (!triangle)
+        (void)r_u32(*fourth_vertex);
+    first = sf_gte_read_data(12);
+    second = sf_gte_read_data(13);
+    third = sf_gte_read_data(14);
+    minimum = maximum = (sint32)first >> 16;
+    coordinate = (sint32)second >> 16;
+    if (maximum < coordinate)
+        maximum = coordinate;
+    if (coordinate < minimum)
+        minimum = coordinate;
+    coordinate = (sint32)third >> 16;
+    if (maximum < coordinate)
+        maximum = coordinate;
+    if (coordinate < minimum)
+        minimum = coordinate;
     if (maximum < -24 || minimum >= 25)
         return 0;
-    flags = r_s32(record_base + 0x3B0u);
-    packed0 = r_u32(record_base + 0x3B4u);
-    packed1 = r_u32(record_base + 0x3B8u);
-    y0 = r_s16(record_base + ((packed0 >> 22) & 0x3FCu) + 4u);
-    y1 = r_s16(record_base + ((packed1 >> 14) & 0x3FCu) + 4u);
-    y2 = r_s16(record_base + ((packed1 >> 22) & 0x3FCu) + 4u);
-    maximum = minimum = y0;
-    if (maximum < y1)
-        maximum = y1;
-    if (minimum > y1)
-        minimum = y1;
-    if (maximum < y2)
-        maximum = y2;
-    if (minimum > y2)
-        minimum = y2;
-    if (flags < 0)
+    sub_800D5624(scratch, depths, &descriptor, fourth_vertex);
+    minimum = maximum = depths[0];
+    count = (sint32)descriptor < 0 ? 4 : 3;
+    for (index = 1; index < count; ++index)
     {
-        sint32 y3 = r_s16(record_base + ((packed1 << 2) & 0x3FCu) + 4u);
-        if (maximum < y3)
-            maximum = y3;
-        if (minimum > y3)
-            minimum = y3;
+        if (maximum < depths[index])
+            maximum = depths[index];
+        if (depths[index] < minimum)
+            minimum = depths[index];
     }
     return maximum - minimum >= 206;
 }
 
-sint32 sub_80019E18(uint32 a1)
+sint32 sub_80019E18(uint32 object)
 {
-    FUNCTION_MARKER(0x80019E18u, "SCUS_942.40");
-    uint32 position[3];
-    sint32 angles[4], side[3];
-    position[0] = r_u32(r_u32(a1 + 12u) + 20u);
-    position[1] = 0u - r_u32(r_u32(a1 + 12u) + 24u);
-    position[2] = r_u32(r_u32(a1 + 12u) + 28u);
-    sub_80019A3C(a1 + 16u, sf_draft_guest_address(position), 1);
-    sub_800DCB6C(r_u32(a1 + 12u), 0, a1 + 112u);
-    sub_800E0C00(a1 + 112u, sf_draft_guest_address(angles));
-    sub_800E0D14(a1 + 112u, sf_draft_guest_address(angles + 1));
+    uint32 position[4], angles[4], y;
+    sint32 pitch, heading, side[3];
+    FUNCTION_MARKER(0x80019E18, "SCUS_942.40");
+    position[0] = r_u32(r_u32(object + 12) + 20);
+    y = r_u32(r_u32(object + 12) + 24);
+    position[2] = r_u32(r_u32(object + 12) + 28);
+    position[1] = 0 - y;
+    /* authorized initialization of both unproduced fourth words */
+    position[3] = 0;
+    sf_motion_component_update_native(object + 16, position);
+    sub_800DCB6C(r_u32(object + 12), 0, object + 112);
+    sf_vector_fixed_pitch_guest_native(object + 112, &pitch);
+    sf_vector_heading_guest_native(object + 112, &heading);
+    angles[0] = pitch;
+    angles[1] = heading;
     angles[2] = 0;
-    sub_800DCB1C(r_u32(a1 + 12u), 0, sf_draft_guest_address(side));
+    sf_model_column1_native(r_u32(object + 12), 0, side);
     if (side[1] < 0)
     {
-        angles[0] = (sint32)((uint32)(angles[0] < 0 ? -2048 : 2048) - (uint32)angles[0]);
-        angles[1] = (sint32)((uint32)angles[1] + (angles[1] < 0 ? 2048u : (uint32)-2048));
+        angles[0] = (uint32)(pitch < 0 ? -2048 : 2048) - angles[0];
+        angles[1] += heading < 0 ? 2048 : (uint32)-2048;
     }
-    return sub_80019A3C(a1 + 64u, sf_draft_guest_address(angles), 1);
+    angles[3] = 0;
+    return sf_motion_component_update_native(object + 64, angles);
 }
 
 void sf_native_cancel_request(void);
 
 sint32 sub_800D87E0(void)
 {
-    FUNCTION_MARKER(0x800D87E0u, "SCUS_942.40");
-    uint32 start = r_u32(0x801165A8u);
-    uint32 tick = r_u32(0x80116598u) + 1u;
-    uint32 timer;
+    uint32 tick, start, callback, timer, period, remaining, next;
     sint32 result;
-    w_u32(0x80116598u, tick);
-    if (start && !r_u8(0x801165BAu) && start + 1u < tick)
+    struct SF_NATIVE_CONTINUATION *continuation;
+    FUNCTION_MARKER(0x800D87E0, "SCUS_942.40");
+    tick = r_u32(0x80116598);
+    start = r_u32(0x801165A8);
+    r_u32(0x00000110);
+    ++tick;
+    w_u32(0x80116598, tick);
+    if (start && !r_u8(0x801165BA) && start + 1 < tick)
     {
-        uint32 cancellation = r_u32(0x801165B4u);
-        if (cancellation)
-            sf_draft_call(cancellation, 0u, NULL);
-        w_u8(0x801165BAu, 1u);
-        sf_native_cancel_request();
+        callback = r_u32(0x801165B4);
+        if (callback)
+            sf_delayed_callback_native(callback);
+        continuation = sf_native_continuation_current();
+        w_u8(0x801165BA, 1);
+        sf_native_cancel_selected(continuation);
     }
-    result = r_u8(0x80116570u);
+    result = r_u8(0x80116570);
     if (result == 1)
     {
-        result = (sint32)(r_u32(0x8011689Cu) + 1u);
-        w_u32(0x8011689Cu, (uint32)result);
+        result = (sint32)(r_u32(0x8011689C) + 1);
+        w_u32(0x8011689C, (uint32)result);
     }
-    timer = r_u32(0x801168A0u);
+    timer = r_u32(0x801168A0);
     if (timer)
     {
         result = 1;
-        if (r_u8(0x801168A4u) != 1u)
+        if (r_u8(0x801168A4) != 1)
         {
-            w_u8(0x801168A4u, 1u);
+            w_u8(0x801168A4, 1);
             do
             {
-                uint32 count = r_u32(timer + 8u);
-                uint32 next = r_u32(timer + 12u);
-                result = (sint32)(count - 1u);
-                if (count != 1u)
-                    w_u32(timer + 8u, (uint32)result);
+                remaining = r_u32(timer + 8);
+                next = r_u32(timer + 12);
+                if (remaining == 1)
+                {
+                    period = r_u32(timer + 4);
+                    callback = r_u32(timer);
+                    w_u32(timer + 8, period);
+                    result = (sint32)sf_actor_sequence_callback_native(callback, timer);
+                }
                 else
                 {
-                    uint32 callback = r_u32(timer);
-                    w_u32(timer + 8u, r_u32(timer + 4u));
-                    result = (sint32)sf_draft_call(callback, 0u, NULL);
+                    result = (sint32)(remaining - 1);
+                    w_u32(timer + 8, (uint32)result);
                 }
                 timer = next;
             } while (timer);
-            w_u8(0x801168A4u, 0u);
+            w_u8(0x801168A4, 0);
         }
     }
     return result;
 }
 
-sint32 sub_800D8CDC(uint32 a1, sint32 a2, sint32 a3, sint32 a4)
+sint32 sub_800D8CDC(uint32 records, uint32 link, uint32 flags, uint32 output)
 {
-    uint32 object, model;
-    uint32 *slot;
-    FUNCTION_MARKER(0x800D8CDCu, "SCUS_942.40");
-    if (a1 == 0u)
+    FUNCTION_MARKER(0x800D8CDC, "SCUS_942.40");
+    if (!records)
         return 1;
-    slot = SF_DRAFT_PTR(uint32, (uint32)a4);
-    object = sub_800DE414(28);
-    *slot = object;
-    model = sub_800D8B9C(a1, (sint32)object, a3);
-    w_u32(*slot + 16u, model);
-    if (((uint32)a3 & 0x1000000u) == 0u)
-        sub_800D8ED0(model, a1);
-    w_u32(model + 32u, a1);
-    w_u8(*slot + 8u, 0u);
-    w_u8(*slot + 9u, 64u);
-    w_u8(*slot + 10u, 0u);
-    w_u8(*slot + 11u, 0u);
-    w_u32(*slot + 12u, (uint32)a2);
-    w_u32(*slot, 0u);
-    w_u32(*slot + 4u, 0u);
-    w_u16(*slot + 20u, 0u);
-    w_u32(*slot + 24u, 0u);
+    uint32 owner = sub_800DE414(28);
+    w_u32(output, owner);
+    uint32 object = sub_800D8B9C(records, owner, flags);
+    w_u32(r_u32(output) + 16, object);
+    if (!(flags & 0x01000000))
+        sub_800D8ED0(object, records);
+    w_u32(object + 32, records);
+    w_u8(r_u32(output) + 8, 0);
+    w_u8(r_u32(output) + 9, 64);
+    w_u8(r_u32(output) + 10, 0);
+    w_u8(r_u32(output) + 11, 0);
+    w_u32(r_u32(output) + 12, link);
+    w_u32(r_u32(output), 0);
+    w_u32(r_u32(output) + 4, 0);
+    w_u16(r_u32(output) + 20, 0);
+    w_u32(r_u32(output) + 24, 0);
     return 0;
 }
 
-sint32 sub_800357CC(sint32 a1, sint32 a2)
+sint32 sf_static_model_create_native(uint32 records, uint32 link, uint32 flags, uint32 *output)
 {
+    uint32 owner, model;
+    if (!records)
+        return 1;
+    owner = sub_800DE414(28u);
+    *output = owner;
+    model = sub_800D8B9C(records, owner, flags);
+    w_u32(*output + 16u, model);
+    if (!(flags & 0x01000000u))
+        sub_800D8ED0(model, records);
+    w_u32(model + 32u, records);
+    w_u8(*output + 8u, 0u);
+    w_u8(*output + 9u, 64u);
+    w_u8(*output + 10u, 0u);
+    w_u8(*output + 11u, 0u);
+    w_u32(*output + 12u, link);
+    w_u32(*output, 0u);
+    w_u32(*output + 4u, 0u);
+    w_u16(*output + 20u, 0u);
+    w_u32(*output + 24u, 0u);
+    return 0;
+}
+
+sint32 sub_800357CC(uint32 state, uint32 pad)
+{
+    uint32 first_before, second_before, pad_word, bit, word, first_word, second_bit;
+    sint32 gate;
     FUNCTION_MARKER(0x800357CCu, "SCUS_942.40");
-    uint32 state = (uint32)a1;
-    uint32 pad_word = (uint32)a2 + 4u;
-    uint32 first_before = r_u8(state + 21u);
-    sint32 gate = r_s32(0x80115F50u);
-    uint32 second_before = r_u8(state + 22u);
-    uint32 bit, word, first_word, second_bit;
+    first_before = r_u8(state + 21u);
+    gate = r_s32(0x80115F50u);
+    second_before = r_u8(state + 22u);
+    pad_word = pad + 4u;
     if (gate >= 0)
     {
-        w_u8(state + 21u, 0);
-        w_u8(state + 22u, 0);
+        w_u8(state + 21u, 0u);
+        w_u8(state + 22u, 0u);
     }
     else
     {
@@ -687,212 +634,275 @@ sint32 sub_800357CC(sint32 a1, sint32 a2)
         word = (pad_word & ~3u) + 4u * (uint32)((sint32)second_bit >> 5);
         w_u8(state + 22u, (r_u32(word) & (1u << (second_bit & 31u))) != 0u);
     }
-    if (r_u8(state + 21u))
+    if (r_u8(state + 21u) != 0u)
     {
-        if (!r_u8(state + 22u) || !first_before)
+        if (r_u8(state + 22u) == 0u || first_before == 0u)
         {
             w_u32(state + 24u, 1u);
             return 1;
         }
-        if (second_before)
+        if (second_before != 0u)
             return 2;
         w_u32(state + 24u, 2u);
         return 2;
     }
-    if (r_u8(state + 22u))
+    if (r_u8(state + 22u) != 0u)
         w_u32(state + 24u, 2u);
     else
         w_u32(state + 24u, 0u);
     return 2;
 }
 
-sint32 sub_8003A2A8(sint32 a1, uint32 a2)
+static sint32 sf_actor_query_origin_values(uint32 actor, uint32 output, uint32 *native_output)
 {
-    uint32 actor = (uint32)a1, object, transform, z, result;
-    uint32 *output = SF_DRAFT_PTR(uint32, a2);
-    FUNCTION_MARKER(0x8003A2A8u, "SCUS_942.40");
-    if ((uint32)r_u8(actor + 34u) - 1u < 2u && (object = r_u32(actor + 8u), (r_u32(r_u32(object + 16u) + 40u) & 0x400000u)) && !(r_u8(object + 8u) & 0x10u) && r_u32(actor + 12u))
+    uint32 object, transform, link, y, z, result;
+    if ((uint32)r_u8(actor + 34u) - 1u < 2u && (object = r_u32(actor + 8u), (r_u32(r_u32(object + 16u) + 40u) & 0x400000u) != 0u) && (r_u8(object + 8u) & 0x10u) == 0u && r_u32(actor + 12u) != 0u)
     {
         transform = r_u32(r_u32(object + 24u));
-        output[0] = r_u32(transform + 20u);
-        transform = r_u32(r_u32(r_u32(actor + 8u) + 24u));
-        output[1] = r_u32(transform + 24u);
-        transform = r_u32(r_u32(r_u32(actor + 8u) + 24u));
+        if (native_output)
+            native_output[0] = r_u32(transform + 20u);
+        else
+            w_u32(output, r_u32(transform + 20u));
+        object = r_u32(actor + 8u);
+        transform = r_u32(r_u32(object + 24u));
+        if (native_output)
+            native_output[1] = r_u32(transform + 24u);
+        else
+            w_u32(output + 4u, r_u32(transform + 24u));
+        object = r_u32(actor + 8u);
+        link = r_u32(object + 24u);
+        y = native_output ? native_output[1] : r_u32(output + 4u);
+        transform = r_u32(link);
+        result = 0u - y;
         z = r_u32(transform + 28u);
-        result = 0u - output[1] - 8u;
+        result -= 8u;
     }
     else
     {
-        transform = r_u32(r_u32(actor + 8u) + 12u);
-        output[0] = r_u32(transform + 20u);
-        transform = r_u32(r_u32(actor + 8u) + 12u);
-        output[1] = r_u32(transform + 24u);
-        transform = r_u32(r_u32(actor + 8u) + 12u);
+        object = r_u32(actor + 8u);
+        transform = r_u32(object + 12u);
+        if (native_output)
+            native_output[0] = r_u32(transform + 20u);
+        else
+            w_u32(output, r_u32(transform + 20u));
+        object = r_u32(actor + 8u);
+        transform = r_u32(object + 12u);
+        if (native_output)
+            native_output[1] = r_u32(transform + 24u);
+        else
+            w_u32(output + 4u, r_u32(transform + 24u));
+        object = r_u32(actor + 8u);
+        transform = r_u32(object + 12u);
+        y = native_output ? native_output[1] : r_u32(output + 4u);
         z = r_u32(transform + 28u);
-        result = 0u - output[1];
+        result = 0u - y;
     }
-    output[1] = result;
-    output[2] = z;
+    if (native_output)
+    {
+        native_output[1] = result;
+        native_output[2] = z;
+    }
+    else
+    {
+        w_u32(output + 4u, result);
+        w_u32(output + 8u, z);
+    }
     return (sint32)result;
 }
 
-sint32 sub_800DEB50(sint32 a1, sint32 a2)
+sint32 sub_8003A2A8(uint32 actor, uint32 output)
 {
-    FUNCTION_MARKER(0x800DEB50u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v5;
-    _BYTE *v6;
-
-    int v8;
-    int i;
-    int v10;
-    int v11;
-    bool v12; // dc
-    int v13;
-    char v15[16];
-
-    if (!*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 2484)))
-        return sub_800EF304(a1, a2);
-    v5 = sub_800EC8C4(a2, 92);
-    if (v5)
-        sub_800EC894(sf_draft_guest_address(v15), v5 + 1);
-    v6 = SF_DRAFT_PTR(uint8, sub_800EC8B4(sf_draft_guest_address(v15), 59));
-    v8 = 0;
-    if (v6)
-        *v6 = 0;
-    for (i = 16;; i += 24)
-    {
-        v10 = *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 2484)) + i;
-        if (!sub_800EC884(v10, sf_draft_guest_address(v15)))
-            break;
-        if (++v8 >= 16)
-            return sub_800EF304(a1, a2);
-    }
-    sub_800EDA20(*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 2484)) + 8)) + *SF_DRAFT_PTR(_DWORD, (v10 + 16)), a1);
-    v11 = *SF_DRAFT_PTR(_DWORD, (v10 + 20));
-    v12 = v11 != 0;
-    v13 = v11 << 11;
-    if (!v12)
-        return 0;
-    *SF_DRAFT_PTR(_DWORD, (a1 + 4)) = v13;
-    return a1;
+    FUNCTION_MARKER(0x8003A2A8u, "SCUS_942.40");
+    return sf_actor_query_origin_values(actor, output, NULL);
 }
 
-sint32 sub_800C30EC(sint32 a1, sint16 a2, sint16 a3)
+uint32 sf_actor_query_origin_native(uint32 actor, uint32 position[3])
 {
-    FUNCTION_MARKER(0x800C30ECu, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
+    return (uint32)sf_actor_query_origin_values(actor, 0, position);
+}
 
-    int v3;
-    int result;
-    int v6;
-    __int16 v7;
-    int v8;
-    __int16 v9;
-    __int16 v10;
-
-    v3 = 0;
-    result = *SF_DRAFT_PTR(char, (a1 + 16));
-    if (result > 0)
+static sint32 sf_find_data_file_core(uint32 filename_guest, const char *path, uint32 metadata_guest, CdlFILE *metadata_native)
+{
+    CdlFILE metadata;
+    const char *separator, *tail;
+    char name[16], *version;
+    size_t length;
+    uint32 archive, entry, offset, sectors, sector;
+    sint32 index;
+    if (r_u32(0x8011661C))
     {
-        v6 = 0;
-        do
+        if (!path)
+            path = sf_file_string_native(filename_guest);
+        separator = strrchr(path, '\\');
+        tail = separator ? separator + 1 : path;
+        length = strlen(tail);
+        if (length >= sizeof(name))
         {
-            v7 = sub_800C3470((*SF_DRAFT_PTR(_DWORD, (a1 + 20))), v6 >> 16);
-            sub_800C31E8(r_u32(0x801311B0u + 4u * r_u8(a1 + 2u)), r_u8(a1 + 5u), (sint16)(r_u8(a1 + 6u) + v3), a2, a3, sf_draft_guest_address(&v9), sf_draft_guest_address(&v10));
-            sub_800F9F40(v7, v9, v10);
-            ++v3;
-            v8 = *SF_DRAFT_PTR(char, (a1 + 16));
-            result = (__int16)v3 < v8;
-            v6 = v3 << 16;
-        } while ((__int16)v3 < v8);
+            SF_DEBUG_OUTPUT(fprintf(stderr, "SF 800DEB50: archive filename exceeds the private 16-byte buffer\n"));
+            abort();
+        }
+        memcpy(name, tail, length + 1);
+        version = strchr(name, ';');
+        if (version)
+            *version = 0;
+        offset = 16;
+        for (index = 0; index < 16; ++index)
+        {
+            entry = r_u32(0x8011661C) + offset;
+            if (!strcmp(sf_file_string_native(entry), name))
+            {
+                archive = r_u32(0x8011661C);
+                sector = r_u32(entry + 16);
+                sector += r_u32(archive + 8);
+                if (metadata_native)
+                    CdIntToPos((sint32)sector, &metadata_native->pos);
+                else
+                    sub_800EDA20((sint32)sector, metadata_guest);
+                sectors = r_u32(entry + 20);
+                if (!sectors)
+                    return 0;
+                if (metadata_native)
+                    metadata_native->size = sectors << 11;
+                else
+                    w_u32(metadata_guest + 4, sectors << 11);
+                return 1;
+            }
+            offset += 24;
+        }
     }
-    return result;
+    if ((!metadata_native && !metadata_guest) || (!path && !filename_guest))
+        return 0;
+    if (!path)
+        path = sf_file_string_native(filename_guest);
+    if (!sf_data_file_info_native(path, metadata_native ? metadata_native : &metadata))
+        return 0;
+    if (!metadata_native)
+    {
+        const uint8 *bytes = (const uint8 *)&metadata;
+        uint32 index;
+        for (index = 0; index < sizeof(metadata); ++index)
+            w_u8(metadata_guest + index, bytes[index]);
+    }
+    return 1;
+}
+
+uint32 sub_800DEB50(uint32 metadata, uint32 filename)
+{
+    FUNCTION_MARKER(0x800DEB50, "SCUS_942.40");
+    return sf_find_data_file_core(filename, NULL, metadata, NULL) ? metadata : 0;
+}
+
+sint32 sf_find_data_file_native(uint32 filename, CdlFILE *metadata)
+{
+    return sf_find_data_file_core(filename, NULL, 0, metadata);
+}
+
+sint32 sf_find_data_file_text_native(const char *filename, CdlFILE *metadata)
+{
+    return sf_find_data_file_core(0, filename, 0, metadata);
+}
+
+sint32 sub_800C30EC(uint32 row, sint16 left, sint16 right)
+{
+    FUNCTION_MARKER(0x800C30EC, "SCUS_942.40");
+    sint8 count = r_s8(row + 16);
+    if (count <= 0)
+        return count;
+    for (sint32 ordinal = 0; ordinal < count; ++ordinal)
+    {
+        sint32 voice = sub_800C3470(r_s32(row + 20), ordinal);
+        uint8 bank = r_u8(row + 2);
+        uint8 program = r_u8(row + 5);
+        uint8 first_tone = r_u8(row + 6);
+        uint32 resource = r_u32(0x801311B0 + bank * 4);
+        sint16 output_left, output_right;
+        sf_voice_mix_native(resource, program, first_tone + ordinal, left, right, &output_left, &output_right);
+        sub_800F9F40(voice, output_left, output_right);
+        count = r_s8(row + 16);
+    }
+    return 0;
 }
 
 sint32 sub_80094888(void)
 {
-    FUNCTION_MARKER(0x80094888u, "SCUS_942.40");
-    sint16 rectangle[4] = {768, 160, 16, 32};
-    uint32 node, count = 0, packet = 0x8012B8A8u;
-    sub_800E52AC(sf_draft_guest_address(rectangle), 0x8013C190u);
-    node = r_u32(0x80116AE8u);
+    PSX_RECT rectangle = {768, 160, 16, 32};
+    uint32 node, next, count = 0, packet = 0x8012B8A8, object;
+    FUNCTION_MARKER(0x80094888, "SCUS_942.40");
+    sf_load_image_native(&rectangle, 0x8013C190);
+    node = r_u32(0x80116AE8);
     while (node)
     {
-        uint32 next = r_u32(node + 8u);
-        if (count < 6u)
+        next = r_u32(node + 8);
+        if (count < 6)
         {
-            uint32 object = r_u32(node);
-            if ((uint8)sub_80094668((sint32)object, (sint32)packet, 4))
+            object = r_u32(node);
+            if (sub_80094668(object, packet, 4) & 0xFF)
             {
-                packet += 192u;
+                packet += 192;
                 ++count;
             }
         }
-        sub_800DE6E0(0x80116AE8u, node);
+        sub_800DE6E0(0x80116AE8, node);
         node = next;
     }
-    if (count >= 6u)
-        return (sint32)(count << 1);
-    packet = 0x8012B8A8u + 192u * count;
+    if (count >= 6)
+        return count << 1;
+    packet = 0x8012B8A8 + 192 * count;
     do
     {
-        sub_80094820((sint32)packet);
+        sub_80094820(packet);
         ++count;
-        packet += 192u;
-    } while (count < 6u);
+        packet += 192;
+    } while (count < 6);
     return 0;
 }
 
-void sub_80017ED8(uint32 a1, uint32 a2)
+uint32 sub_80017ED8(uint32 event, sint16 object_index, uint32 previous_result)
 {
-    uint32 object, flags, bit, previous_stamp, stamp, callback;
+    uint32 object, flags, bit, result, previous_stamp, stamp, callback;
     uint16 item;
-    sint32 entity;
     FUNCTION_MARKER(0x80017ED8u, "SCUS_942.40");
-    object = r_u32(SF_DRAFT_GP + 3380u);
+    object = r_u32(0x8011699C);
     if (!object)
-        return;
+        return previous_result;
     flags = r_u32(object + 24u);
-    bit = 1u << (a1 & 31u);
+    bit = 1u << (event & 31);
+    result = flags | bit;
     if (flags & bit)
-        return;
-    w_u32(object + 24u, flags | bit);
+        return result;
+    w_u32(object + 24u, result);
     flags = r_u32(object + 28u);
-    previous_stamp = r_u32(SF_DRAFT_GP + 3744u);
+    previous_stamp = r_u32(0x80116B08);
     stamp = r_u32(0x80116A88u);
-    w_u32(object + 28u, flags | bit);
+    result = flags | bit;
+    w_u32(object + 28u, result);
     if (previous_stamp == stamp)
-        return;
-    if (r_u8(SF_DRAFT_GP + 3625u))
+        return result;
+    if (r_u8(0x80116A91))
         sub_80017EA4();
-    w_u8(SF_DRAFT_GP + 3625u, 0u);
-    entity = (sint16)a2;
-    item = entity == -1 ? 0xFFFFu : (uint16)sub_8002D224(entity);
+    w_u8(0x80116A91, 0);
+    item = object_index == -1 ? 0xFFFF : sub_8002D224(object_index);
     if (item == 0xFFFFu)
     {
         if (r_u8(0x80116944u))
         {
-            w_u8(SF_DRAFT_GP + 3625u, 1u);
+            w_u8(0x80116A91, 1);
             callback = 0x80017E18u;
         }
         else
             callback = 0x80017DD4u;
-        sub_80016834((sint32)callback, 1, 0);
+        sub_80016834(callback, 1, 0, 1);
     }
     else
-        w_u8(SF_DRAFT_GP + 3625u, 1u);
+        w_u8(0x80116A91, 1);
     stamp = r_u32(0x80116A88u);
-    w_u32(SF_DRAFT_GP + 3744u, stamp);
+    w_u32(0x80116B08, stamp);
+    return stamp;
 }
 
-sint32 sub_80085D04(uint32 text, sint32 duration)
+static sint32 sf_timed_text_finish_native(uint16 handle, sint32 duration)
 {
-    uint16 handle;
     uint32 object, tick, scale, index, offset;
-    FUNCTION_MARKER(0x80085D04u, "SCUS_942.40");
-    handle = (uint16)sub_8008582C(6u, text, -1, 0u);
     if (handle == 0xFFFFu)
         return handle;
     object = sub_80083584(handle);
@@ -911,88 +921,65 @@ sint32 sub_80085D04(uint32 text, sint32 duration)
             uint32 packet = r_u32(object) + offset;
             uint16 y = r_u16(packet + 6u);
             ++index;
-            w_u16(packet + 6u, (uint16)((uint32)y - 8u * (scale - 1u)));
+            w_u16(packet + 6u, y - 8u * (scale - 1u));
             offset += 44u;
         } while (index < r_u16(object + 12u));
     }
     return handle;
 }
 
+sint32 sub_80085D04(uint32 text, sint32 duration)
+{
+    uint16 handle;
+    FUNCTION_MARKER(0x80085D04u, "SCUS_942.40");
+    handle = (uint16)sub_8008582C(6, text, -1, 0);
+    return sf_timed_text_finish_native(handle, duration);
+}
+
+sint32 sf_timed_text_native(const char *text, sint32 duration)
+{
+    uint16 handle = (uint16)sf_text_add_native(6, text, -1, 0);
+    return sf_timed_text_finish_native(handle, duration);
+}
+
 uint32 sub_8003BD80(void)
 {
+    uint32 selected, previous, index, record;
     FUNCTION_MARKER(0x8003BD80u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v1;
-    unsigned int v2;
-    int v3;
-    int *v4;
-    int *v5;
-    sint32 result;
-
-    v1 = 5;
-    v2 = (*SF_DRAFT_PTR(uint32, 0x801169A4u)) % 6u;
-    if ((*SF_DRAFT_PTR(uint32, 0x801169A4u)) % 6u)
-        v1 = v2 - 1;
-    v3 = 0;
-    v4 = SF_DRAFT_PTR(int, 0x8011BA0Cu);
-    v5 = SF_DRAFT_PTR(int, 0x8011BB2Cu);
-    do
+    selected = r_u32(0x801169A4u) % 6u;
+    previous = selected == 0u ? 5u : selected - 1u;
+    for (index = 0u; index < 6u; ++index)
     {
-        if (v2 == v3 && *v5 >= 3686)
+        record = 0x8011BA0Cu + 48u * index;
+        if (selected == index && r_s32(0x8011BB2Cu + 4u * index) >= 3686)
         {
-            if (!*v4)
-            {
-                sub_800C7BB0((*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3376))), sf_draft_guest_address(v4));
-                v4 += 12;
-                goto LABEL_12;
-            }
+            if (r_u32(record) == 0u)
+                sub_800C7BB0(r_s32(0x80116998u), record);
         }
-        else if (v3 != v1)
+        else if (index != previous)
         {
-            if (*v4)
-                sub_800C7BF8((*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3376))), sf_draft_guest_address(v4));
+            if (r_u32(record) != 0u)
+                sub_800C7BF8(r_s32(0x80116998u), record);
         }
-        v4 += 12;
-    LABEL_12:
-        result = ++v3 < 6;
-        ++v5;
-    } while (v3 < 6);
-    return result;
+    }
+    return 0u;
 }
 
 sint32 sub_80040FDC(sint32 a1, sint32 a2, sint32 a3, sint32 a4)
 {
-    FUNCTION_MARKER(0x80040FDCu, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    _DWORD *v6;
-    int v7;
-    int v9;
-    _BYTE *v10;
-
-    char v12;
-
-    v6 = SF_DRAFT_PTR(_DWORD, a1);
-    v7 = 0;
-    v9 = a3 & 0xFFFFFF | 0x40000000;
-    if (a2 > 0)
+    uint32 primitive, flags;
+    sint32 index, colour;
+    FUNCTION_MARKER(0x80040FDC, "SCUS_942.40");
+    primitive = (uint32)a1;
+    colour = (a3 & 0xFFFFFF) | 0x40000000;
+    for (index = 0; index < a2; ++index)
     {
-        v10 = SF_DRAFT_PTR(_BYTE, (a1 + 15));
-        do
-        {
-            sub_800C8148(sf_draft_guest_address(v6), v9, 67109888, 67109888);
-            if (a4)
-                v12 = *v10 | 2;
-            else
-                v12 = *v10 & 0xFD;
-            *v10 = (v12);
-            if (!*v6)
-                sub_800C7BB0((*SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 3376))), sf_draft_guest_address(v6));
-            ++v7;
-            v10 += 24;
-            v6 += 6;
-        } while (v7 < a2);
+        sub_800C8148(primitive, colour, 0x04000400, 0x04000400);
+        flags = r_u8(primitive + 15);
+        w_u8(primitive + 15, (uint8)(a4 ? flags | 2 : flags & 0xFD));
+        if (!r_u32(primitive))
+            sub_800C7BB0(r_s32(0x80116998), primitive);
+        primitive += 24;
     }
     return a1;
 }
@@ -1000,8 +987,8 @@ sint32 sub_80040FDC(sint32 a1, sint32 a2, sint32 a3, sint32 a4)
 sint32 sub_80082ED4(sint32 a1)
 {
     FUNCTION_MARKER(0x80082ED4u, "SCUS_942.40");
-    uint32 node = r_u32(0x80115C68u + (r_u32(0x80115C78u) ? 0xED4u : 0xDA0u));
-    uint32 result = r_u32(0x80115C68u + 0x434u);
+    uint32 node = r_u32(r_u32(0x80115C78u) ? 0x80116B3Cu : 0x80116A08u);
+    uint32 result = r_u32(0x8011609Cu);
     if (result)
     {
         uint32 object = r_u32(result);
@@ -1014,15 +1001,15 @@ sint32 sub_80082ED4(sint32 a1)
                 w_u32(object + 16u, 0x80080750u);
                 result = 0xFFFFFFFFu;
                 w_u32(object + 28u, result);
-                w_u32(0x80115C68u + 0x434u, 0);
+                w_u32(0x8011609Cu, 0);
             }
         }
     }
     while (node)
     {
         uint32 object = r_u32(node);
-        uint32 next = r_u32(node + 8u);
         result = r_u32(object + 24u);
+        uint32 next = r_u32(node + 8u);
         if (result == (uint32)a1)
         {
             uint32 head = r_u32(0x80115C78u) ? 0x80116B3Cu : 0x80116A08u;
@@ -1036,245 +1023,203 @@ sint32 sub_80082ED4(sint32 a1)
 
 sint32 sub_80059108(sint32 a1)
 {
+    uint32 actor = (uint32)a1, control, category, state, record, type, flags;
+    sint32 identity;
     FUNCTION_MARKER(0x80059108u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v1;
-    int v2;
-    int result;
-    int v4;
-    int v5;
-
-    v1 = *SF_DRAFT_PTR(_DWORD, (a1 + 28));
-    v2 = 0;
-    if (*SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (a1 + 16)) + 8)) != 2)
-        return v2;
-    result = 0;
-    if (!*SF_DRAFT_PTR(_BYTE, (v1 + 83)))
+    control = r_u32(actor + 16u);
+    category = r_u8(control + 8u);
+    state = r_u32(actor + 28u);
+    if (category != 2u)
+        return 0;
+    if (r_u8(state + 83u) || r_u8(state + 65u))
+        return 0;
+    identity = r_s16(actor + 2u);
+    if (identity != 666)
     {
-        result = 0;
-        if (!*SF_DRAFT_PTR(_BYTE, (v1 + 65)))
-        {
-            v4 = *SF_DRAFT_PTR(__int16, (a1 + 2));
-            if (v4 == 666 || (result = 0, *SF_DRAFT_PTR(_WORD, (20 * *SF_DRAFT_PTR(_DWORD, (76 * v4 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)))) + (*SF_DRAFT_PTR(uint32, 0x80116B98u)))) != 92))
-            {
-                result = 0;
-                if ((*SF_DRAFT_PTR(_DWORD, (v1 + 32)) & 0x10000) == 0)
-                {
-                    sub_80028F3C(v4, 11);
-                    v2 = 1;
-                    v5 = *SF_DRAFT_PTR(_DWORD, (v1 + 32));
-                    *SF_DRAFT_PTR(_BYTE, (v1 + 83)) = 100;
-                    *SF_DRAFT_PTR(_DWORD, (v1 + 32)) = v5 | 0x10000;
-                    return v2;
-                }
-            }
-        }
+        record = r_u32(0x80115CCCu) + 76u * (uint32)identity;
+        type = r_u32(record);
+        record = r_u32(0x80116B98u);
+        if (r_s16(record + 20u * type) == 92)
+            return 0;
     }
-    return result;
+    if (r_u32(state + 32u) & 0x10000u)
+        return 0;
+    sub_80028F3C(identity, 11);
+    flags = r_u32(state + 32u);
+    w_u8(state + 83u, 100u);
+    w_u32(state + 32u, flags | 0x10000u);
+    return 1;
 }
 
 sint32 sub_80025C04(void)
 {
     FUNCTION_MARKER(0x80025C04u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v1;
-    int result;
-    int v3;
-    int v4;
-
-    v1 = *SF_DRAFT_PTR(_DWORD, (76 * (*SF_DRAFT_PTR(uint32, 0x80116AB0u)) + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52));
-    result = r_u32(r_u32((uint32)v1 + 16u)) & 0x100u;
+    uint32 current = r_u32(0x80116AB0u);
+    uint32 objects = r_u32(0x80115CCCu);
+    uint32 entity = r_u32(objects + 76u * current + 52u);
+    sint32 result = (sint32)(r_u32(r_u32(entity + 16u)) & 0x100u);
     if (result)
     {
-        sub_80028F3C((*SF_DRAFT_PTR(__int16, (v1 + 2))), 70);
+        sub_80028F3C(r_s16(entity + 2u), 70);
         result = 2;
-        if (*SF_DRAFT_PTR(_BYTE, (SF_DRAFT_GP + 3628)) == 2)
+        if (r_u8(0x80116A94u) == 2u)
         {
-            v3 = *SF_DRAFT_PTR(__int16, (v1 + 2));
-            if (v3 == (*SF_DRAFT_PTR(uint32, 0x80116AB0u)))
-            {
-                result = 14;
-                if ((*SF_DRAFT_PTR(uint32, 0x80115FB8u)) != 14)
-                LABEL_8:
-                    result = sub_80028F3C((*SF_DRAFT_PTR(__int16, (v1 + 2))), 21);
-            }
+            sint16 identity = r_s16(entity + 2u);
+            uint32 mode;
+            current = r_u32(0x80116AB0u);
+            if ((uint32)(sint32)identity == current)
+                mode = r_u32(0x80115FB8u);
             else
             {
-                v4 = r_u8(76u * (uint32)v3 + r_u32(0x80115CCCu) + 36u);
-                result = 14;
-                if (!v4 || v4 != 14)
-                    goto LABEL_8;
+                objects = r_u32(0x80115CCCu);
+                mode = r_u8(objects + 76u * (uint32)(sint32)identity + 36u);
             }
+            result = 14;
+            if (mode != 14u)
+                result = sub_80028F3C(r_s16(entity + 2u), 21);
         }
     }
-    *SF_DRAFT_PTR(_BYTE, (SF_DRAFT_GP + 3628)) = 0;
+    w_u8(0x80116A94u, 0u);
     return result;
 }
 
-sint32 sub_800937DC(sint32 a1, uint32 a2)
+static sint32 sf_shadow_colour_values(uint32 object, uint32 output, uint8 *native_colour)
 {
-    FUNCTION_MARKER(0x800937DCu, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-    char *a2_view = SF_DRAFT_PTR(char, a2);
-    uint32 v2;
-    __int16 *v3;
-    int v4;
-    int v5;
-    int v6;
-    __int16 v7;
-    bool v8; // dc
-    __int16 v9;
-    int v10;
-    int v11; // kr00_4
-    int v12; // kr04_4
-    int v13;
-    char v14;
-    int result;
-
-    v2 = r_u32((uint32)a1 + 8u);
-    if ((r_u32(r_u32(v2 + 16u) + 40u) & 0x400000u) == 0)
+    uint32 model, lighting, selected;
+    sint16 x, y, z, fresh_y;
+    sint32 intensity;
+    model = r_u32(object + 8);
+    if (!(r_u32(r_u32(model + 16) + 40) & 0x00400000))
         return 0;
-    v3 = SF_DRAFT_PTR(sint16, r_u32(v2 + 28u));
-    v4 = v3[3];
-    v5 = v3[4];
-    v6 = v3[2];
-    if (v4 < v5)
+    lighting = r_u32(model + 28);
+    y = r_s16(lighting + 6);
+    z = r_s16(lighting + 8);
+    x = r_s16(lighting + 4);
+    if ((y < z && x < z) || (y >= z && x < y))
     {
-        if (v6 < v5)
-        {
-        LABEL_6:
-            v7 = v3[3];
-            v8 = v7 >= v3[4];
-            v9 = v3[4];
-            if (!v8)
-                v7 = v9;
-            v10 = v7;
-            goto LABEL_10;
-        }
+        selected = r_u16(lighting + 6);
+        z = r_s16(lighting + 8);
+        fresh_y = r_s16(lighting + 6);
+        if (fresh_y < z)
+            selected = z;
+        intensity = (sint16)selected;
     }
-    else if (v6 < v4)
+    else
+        intensity = r_s16(lighting + 4);
+    intensity /= 16;
+    if (intensity <= 0)
+        intensity = 0;
+    else if (intensity >= 256)
+        intensity = 255;
+    if (native_colour)
     {
-        goto LABEL_6;
-    }
-    v10 = v3[2];
-LABEL_10:
-    v11 = v10;
-    v12 = v10;
-    v13 = v10 / 16;
-    if (v12 / 16 < 256 && v13 <= 0)
-    {
-        v14 = 0;
+        native_colour[2] = (uint8)intensity;
+        native_colour[1] = (uint8)intensity;
+        native_colour[0] = (uint8)intensity;
     }
     else
     {
-        v14 = -1;
-        if (v11 / 16 < 256)
-            v14 = v13;
+        w_u8(output + 2, intensity);
+        w_u8(output + 1, intensity);
+        w_u8(output, intensity);
     }
-    result = 1;
-    a2_view[2] = v14;
-    a2_view[1] = v14;
-    *a2_view = v14;
-    return result;
+    return 1;
+}
+
+sint32 sub_800937DC(uint32 object, uint32 output)
+{
+    FUNCTION_MARKER(0x800937DC, "SCUS_942.40");
+    return sf_shadow_colour_values(object, output, NULL);
+}
+
+sint32 sf_shadow_colour_native(uint32 actor, uint8 colour[3])
+{
+    return sf_shadow_colour_values(actor, 0, colour);
 }
 
 sint32 sub_8002FB1C(void)
 {
+    uint32 camera;
     FUNCTION_MARKER(0x8002FB1Cu, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int result;
-
     sub_80018014(0x8013C730u, 0, 0, 0, 827, 0x80115E84u, 2, 1000, 0x8010B790u, 0x8010B898u, 0, 0);
-    sub_80018964(sf_draft_guest_address(&(*SF_DRAFT_PTR(uint32, 0x8013C730u))), ((*SF_DRAFT_PTR(uint32, 0x80115D84u))));
-    (*SF_DRAFT_PTR(uint32, 0x8013D44Cu)) = 137;
-    (*SF_DRAFT_PTR(uint8, 0x8013D470u)) = 1;
-    sub_80018994(sf_draft_guest_address(&(*SF_DRAFT_PTR(uint32, 0x8013C730u))), 1, 8, 2);
-    (*SF_DRAFT_PTR(uint32, 0x8013D44Cu)) = 827;
-    (*SF_DRAFT_PTR(uint8, 0x8013D470u)) = 1;
-    sub_80018994(sf_draft_guest_address(&(*SF_DRAFT_PTR(uint32, 0x8013C730u))), 1, 8, 3);
-    result = 1;
-    *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 564)) = 827;
-    *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 568)) = 827;
-    return result;
+    camera = r_u32(0x80115D84u);
+    sub_80018964(0x8013C730u, camera);
+    w_u32(0x8013D44Cu, 137);
+    w_u8(0x8013D470u, 1);
+    sub_80018994(0x8013C730u, 1, 8, 2);
+    w_u32(0x8013D44Cu, 827);
+    w_u8(0x8013D470u, 1);
+    sub_80018994(0x8013C730u, 1, 8, 3);
+    w_u32(0x80115E9Cu, 827);
+    w_u32(0x80115EA0u, 827);
+    return 1;
 }
 
-sint32 sub_80025D04(uint32 a1)
+sint32 sub_80025D04(sint16 identity)
 {
     FUNCTION_MARKER(0x80025D04u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int result;
-    int v3;
-    int v4;
-    int v5;
-
-    result = (*SF_DRAFT_PTR(uint32, 0x80116AB0u));
-    if (a1 == (*SF_DRAFT_PTR(uint32, 0x80116AB0u)))
+    uint32 current = r_u32(0x80116AB0u);
+    uint32 entity;
+    uint32 flags;
+    uint8 phase;
+    sint32 ticks = 20;
+    sint32 result;
+    if ((uint32)(sint32)identity != current)
+        return (sint32)current;
+    entity = r_u32(r_u32(0x80115CCCu) + 76u * (uint32)(sint32)identity + 52u);
+    flags = r_u32(r_u32(entity + 16u));
+    if (flags & 2u)
+        ticks = 5;
+    else if (!(flags & 4u) && (flags & 8u))
+        ticks = 10;
+    if (r_u32(r_u32(entity + 16u)) & 0x100000u)
+        ticks += 3;
+    phase = r_u8(0x80116A94u);
+    if (phase == 1u)
     {
-        v3 = *SF_DRAFT_PTR(_DWORD, (76 * a1 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52));
-        v4 = (sint32)r_u32(r_u32((uint32)v3 + 16u));
-        v5 = 20;
-        if ((v4 & 2) != 0)
-        {
-            v5 = 5;
-        }
-        else if ((v4 & 4) == 0 && (v4 & 8) != 0)
-        {
-            v5 = 10;
-        }
-        if ((r_u32(r_u32((uint32)v3 + 16u)) & 0x100000u) != 0)
-            v5 += 3;
-        result = 1;
-        if (*SF_DRAFT_PTR(_BYTE, (SF_DRAFT_GP + 3628)) == 1)
-        {
-            sub_800C8A9C(0x80025C04u, v5, 0);
-            result = 2;
-        }
-        else
-        {
-            if (*SF_DRAFT_PTR(_BYTE, (SF_DRAFT_GP + 3628)))
-                return result;
-            sub_800C8A9C(0x80025C04u, v5, 0);
-            result = 3;
-        }
-        *SF_DRAFT_PTR(_BYTE, (SF_DRAFT_GP + 3628)) = result;
+        sub_800C8A9C(0x80025C04u, ticks, 0u);
+        result = 2;
     }
+    else if (!phase)
+    {
+        sub_800C8A9C(0x80025C04u, ticks, 0u);
+        result = 3;
+    }
+    else
+        return 1;
+    w_u8(0x80116A94u, (uint8)result);
     return result;
 }
 
-sint32 sub_80035B24(sint32 a1)
+sint32 sub_80035B24(uint32 state)
 {
+    uint32 active, table, row, record, countdown, result;
     FUNCTION_MARKER(0x80035B24u, "SCUS_942.40");
-    uint32 state = (uint32)a1;
-    uint32 active = r_u8(state + 368u);
-    uint32 table = r_u32(state + 96u);
-    uint32 row, record, countdown, result;
+    active = r_u8(state + 368u);
+    table = r_u32(state + 96u);
     if (active == 1u)
     {
-        w_u8(state + 368u, 0);
+        w_u8(state + 368u, 0u);
         record = table;
-        for (row = 0; row < 4u; ++row, record += 28u)
+        for (row = 0u; row < 4u; ++row, record += 28u)
         {
-            if (r_u32(record + 8u) || r_u32(record + 12u) || r_u32(record + 16u))
+            if (r_u32(record + 8u) != 0u || r_u32(record + 12u) != 0u || r_u32(record + 16u) != 0u)
             {
-                w_u8(state + 368u, 1);
+                w_u8(state + 368u, 1u);
                 break;
             }
         }
     }
-    if ((uint8)sub_80035524())
+    if ((uint8)sub_80035524() != 0u)
     {
         record = table;
-        for (row = 0; row < 4u; ++row, record += 28u)
+        for (row = 0u; row < 4u; ++row, record += 28u)
         {
-            w_u32(record + 8u, 0);
-            w_u32(record + 12u, 0);
-            w_u32(record + 16u, 0);
+            w_u32(record + 8u, 0u);
+            w_u32(record + 12u, 0u);
+            w_u32(record + 16u, 0u);
         }
-        w_u32(state + 24u, 0);
+        w_u32(state + 24u, 0u);
     }
     countdown = r_u32(state + 364u);
     result = countdown - 1u;
@@ -1283,298 +1228,254 @@ sint32 sub_80035B24(sint32 a1)
     return (sint32)result;
 }
 
-sint32 sub_800D85BC(sint32 a1, uint32 a2, uint32 a3)
+sint32 sub_800D85BC(sint32 mode, uint32 payload, uint32 ticks)
 {
-    FUNCTION_MARKER(0x800D85BCu, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v4;
-    int v5;
-
-    switch (a1)
+    FUNCTION_MARKER(0x800D85BC, "SCUS_942.40");
+    switch (mode)
     {
         case 0:
-            if (!(*SF_DRAFT_PTR(uint8, SF_DRAFT_GP + 3108u)))
+            if (r_u8(0x8011688C) == 0)
                 break;
-            if ((uint8)a2)
-                SF_DRAFT_PTR(uint8, 0x80116888u)[a1] = 1;
-            else
-                SF_DRAFT_PTR(uint8, 0x80116888u)[a1] = 0;
-            goto LABEL_8;
+            w_u8(0x80116888, (uint8)payload != 0);
+            sub_800C8A9C(0x800D85A8, (uint8)ticks, 0);
+            break;
         case 1:
-            v4 = (uint8)(*SF_DRAFT_PTR(uint8, SF_DRAFT_GP + 3108u));
-            if (!(*SF_DRAFT_PTR(uint8, SF_DRAFT_GP + 3108u)))
-                goto LABEL_13;
-            SF_DRAFT_PTR(uint8, 0x80116888u)[a1] = a2;
-        LABEL_8:
-            sub_800C8A9C(0x800D85A8u, (uint8)a3, a1);
+            if (r_u8(0x8011688C) == 0)
+                return 6;
+            w_u8(0x80116889, payload);
+            sub_800C8A9C(0x800D85A8, (uint8)ticks, 1);
             break;
         case 2:
-            goto LABEL_11;
+            w_u8(0x80116888, 0);
+            w_u8(0x80116889, 0);
+            break;
         case 3:
-            (*SF_DRAFT_PTR(uint8, SF_DRAFT_GP + 3108u)) = 1;
+            w_u8(0x8011688C, 1);
             break;
         case 4:
-            (*SF_DRAFT_PTR(uint8, SF_DRAFT_GP + 3108u)) = 0;
-        LABEL_11:
-            (*SF_DRAFT_PTR(uint8, SF_DRAFT_GP + 3104u)) = 0;
-            (*SF_DRAFT_PTR(uint8, SF_DRAFT_GP + 3105u)) = 0;
+            w_u8(0x8011688C, 0);
+            w_u8(0x80116888, 0);
+            w_u8(0x80116889, 0);
             break;
         default:
             break;
     }
-    v4 = (uint8)(*SF_DRAFT_PTR(uint8, SF_DRAFT_GP + 3108u));
-LABEL_13:
-    v5 = 6;
-    if (v4)
-        return 7;
-    return v5;
+    return r_u8(0x8011688C) != 0 ? 7 : 6;
 }
 
-sint32 sub_80046468(uint32 a1, sint32 a2, sint32 a3)
+sint32 sub_80046468(sint16 index, sint32 unused, sint32 suppressed)
 {
-    FUNCTION_MARKER(0x80046468u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v5;
-    int v6;
-    int v7;
-    int v8;
-    bool v9; // dc
-    unsigned int v10;
-    int v11;
-    int v12;
-    int result;
-    int v14;
-
-    v5 = *SF_DRAFT_PTR(_DWORD, (76 * a1 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52));
-    v6 = *SF_DRAFT_PTR(__int16, (v5 + 2));
-    if (v6 == (*SF_DRAFT_PTR(uint32, 0x80116AB0u)))
-    {
-        v12 = *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 848));
-    }
+    uint32 base, actor, player, row, kind, flags;
+    sint32 owner;
+    FUNCTION_MARKER(0x80046468, "SCUS_942.40");
+    base = r_u32(0x80115CCC);
+    actor = r_u32(base + 76 * (uint32)(sint32)index + 52);
+    player = r_u32(0x80116AB0);
+    owner = r_s16(actor + 2);
+    if ((uint32)owner == player)
+        kind = r_u32(0x80115FB8);
     else
     {
-        v7 = 76 * v6 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu));
-        v8 = *(uint8 *)(v7 + 36);
-        v9 = v8 != 0;
-        v10 = v8 - 6;
-        if (v9)
-            goto LABEL_8;
-        v11 = *SF_DRAFT_PTR(_DWORD, (v7 + 36)) & 0x3000;
-        if (v11 == 4096)
-            v12 = 19;
-        else
-            v12 = v11 == 0x2000 ? 0x14 : 0;
+        row = base + 76 * (uint32)owner;
+        kind = r_u8(row + 36);
+        if (!kind)
+        {
+            flags = r_u32(row + 36) & 0x3000;
+            kind = flags == 0x1000 ? 19 : flags == 0x2000 ? 20 : 0;
+        }
     }
-    v10 = v12 - 6;
-LABEL_8:
-    result = v10 < 2;
-    if (result)
+    if (kind - 6 < 2)
     {
-        v9 = a3 != 0;
-        v14 = 14;
-        if (v9)
-            return result;
+        if (suppressed)
+            return 1;
+        return sub_8006BC98(1, 14, (sint32)actor, 0);
     }
-    else
-    {
-        v14 = 19;
-    }
-    return sub_8006BC98(1, v14, v5, 0);
+    return sub_8006BC98(1, 19, (sint32)actor, 0);
 }
 
-sint32 sub_80028F3C(sint32 a1, sint32 a2)
+uint32 sub_80028F3C(sint32 identity, sint32 event)
 {
     FUNCTION_MARKER(0x80028F3Cu, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v3;
-    int result;
-    unsigned int v5;
-    int v6;
-
-    v3 = *SF_DRAFT_PTR(_DWORD, (76 * a1 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52));
-    result = *SF_DRAFT_PTR(_DWORD, (v3 + 16));
-    if (a2)
+    uint32 objects = r_u32(0x80115CCCu);
+    uint32 actor = r_u32(objects + 76u * (uint32)identity + 52u);
+    uint32 controller = r_u32(actor + 16u);
+    uint32 state = r_u32(controller + 12u);
+    uint32 result = controller;
+    if (event)
     {
-        v5 = *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 2508));
-        if (v5 && *SF_DRAFT_PTR(__int16, (SF_DRAFT_GP + 2504)) == *SF_DRAFT_PTR(__int16, (v3 + 2)))
+        uint32 duration = r_u32(0x80116634u);
+        if (duration)
         {
-            v6 = *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 2512));
-            result = v5 < (*SF_DRAFT_PTR(uint32, 0x801169A4u)) - v6;
-            if (v5 < (*SF_DRAFT_PTR(uint32, 0x801169A4u)) - v6)
+            sint32 owner = r_s16(0x80116630u);
+            sint32 actor_identity = r_s16(actor + 2u);
+            if (owner == actor_identity)
             {
-                *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 2508)) = 0;
-                *SF_DRAFT_PTR(_DWORD, (SF_DRAFT_GP + 2512)) = 0;
+                uint32 now = r_u32(0x801169A4u);
+                uint32 start = r_u32(0x80116638u);
+                result = duration < now - start;
+                if (result)
+                {
+                    w_u32(0x80116634u, 0u);
+                    w_u32(0x80116638u, 0u);
+                }
+                return result;
             }
         }
-        else
+        result = (uint8)sub_80028F04(state, event);
+        if (result)
         {
-            result = (uint8)sub_80028F04(r_u32(result + 12), a2);
-            if (result)
-            {
-                result = (uint8)sub_800DE5A0(sf_draft_guest_address(&(*SF_DRAFT_PTR(uint32, 0x80115E40u))), 0, v3);
-                if (!result)
-                    return sub_800DE5E0(0x80115E40u, v3);
-            }
+            result = (uint8)sub_800DE5A0(0x80115E40u, 0u, (sint32)actor);
+            if (!result)
+                return sub_800DE5E0(0x80115E40u, actor);
         }
     }
     return result;
 }
 
-sint32 sub_800DDF84(sint32 a1)
+sint32 sub_800DDF84(uint32 object)
 {
-    FUNCTION_MARKER(0x800DDF84u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int result;
-    __int16 v3[4];
-    __int16 v4[4];
-
-    sub_800E5000(0);
-    result = 19;
-    if (a1 != -12)
+    FUNCTION_MARKER(0x800DDF84, "SCUS_942.40");
+    DrawSync(0);
+    if (object + 12 == 0)
+        return 19;
+    PSX_RECT image;
+    image.x = (sint16)r_u16(object + 16);
+    image.y = (sint16)r_u16(object + 18);
+    image.w = (sint16)r_u16(object + 20);
+    image.h = (sint16)r_u16(object + 22);
+    uint32 pixels = r_u32(object + 24);
+    sf_load_image_native(&image, pixels);
+    if (r_u32(object + 12) & 8)
     {
-        v3[0] = *SF_DRAFT_PTR(_WORD, (a1 + 16));
-        v3[1] = *SF_DRAFT_PTR(_WORD, (a1 + 18));
-        v3[2] = *SF_DRAFT_PTR(_WORD, (a1 + 20));
-        v3[3] = *SF_DRAFT_PTR(_WORD, (a1 + 22));
-        sub_800E52AC(sf_draft_guest_address(v3), *SF_DRAFT_PTR(_DWORD, (a1 + 24)));
-        if (((*SF_DRAFT_PTR(_DWORD, (a1 + 12)) >> 3) & 1) != 0)
-        {
-            v4[0] = *SF_DRAFT_PTR(_WORD, (a1 + 28));
-            v4[1] = *SF_DRAFT_PTR(_WORD, (a1 + 30));
-            v4[2] = *SF_DRAFT_PTR(_WORD, (a1 + 32));
-            v4[3] = *SF_DRAFT_PTR(_WORD, (a1 + 34));
-            sub_800E52AC(sf_draft_guest_address(v4), *SF_DRAFT_PTR(_DWORD, (a1 + 36)));
-        }
-        *SF_DRAFT_PTR(_BYTE, (a1 + 9)) = 1;
-        return 0;
+        PSX_RECT palette;
+        palette.x = (sint16)r_u16(object + 28);
+        palette.y = (sint16)r_u16(object + 30);
+        palette.w = (sint16)r_u16(object + 32);
+        palette.h = (sint16)r_u16(object + 34);
+        pixels = r_u32(object + 36);
+        sf_load_image_native(&palette, pixels);
     }
-    return result;
-}
-
-sint32 sub_800E1480(sint32 a1, sint32 a2, sint32 a3, uint32 a4, uint32 a9, uint32 a10)
-{
-    FUNCTION_MARKER(0x800E1480u, "SCUS_942.40");
-    sint32 difference = (sint32)((uint32)a2 - (uint32)a1), applied;
-    sint32 *output = SF_DRAFT_PTR(sint32, a9);
-    uint32 *remaining = SF_DRAFT_PTR(uint32, a10);
-    if (difference > 2048)
-        difference = (sint32)((uint32)difference - 4096u);
-    else if (difference < -2048)
-        difference = (sint32)((uint32)difference + 4096u);
-    if ((a4 & 255u) == 1u)
-        applied = sub_800C6D4C(difference, a3);
-    else
-    {
-        if (a3 < 0)
-            a3 = (sint32)(0u - (uint32)a3);
-        if (difference < 0)
-            applied = (sint32)(0u - (uint32)difference) >= a3 ? (sint32)(0u - (uint32)a3) : difference;
-        else
-            applied = difference >= a3 ? a3 : difference;
-    }
-    *output = applied;
-    *remaining = (uint32)difference - (uint32)*output;
+    w_u8(object + 9, 1);
     return 0;
 }
 
-sint32 sub_800848D4(uint32 a1, sint32 a2)
+sint32 sf_texture_upload_native(SF_TEXTURE_RESOURCE *texture)
 {
-    FUNCTION_MARKER(0x800848D4u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-    _DWORD *a1_view = SF_DRAFT_PTR(_DWORD, a1);
-    _DWORD *v2;
-    int v3;
-    _DWORD *v4;
-    int result;
-
-    v2 = (_DWORD *)(a1_view);
-    v3 = a2 - 1;
-    if (a2)
+    PSX_RECT rectangle;
+    DrawSync(0);
+    if (!texture)
+        abort();
+    rectangle = texture->pixels;
+    sf_load_image_native(&rectangle, texture->pixel_data);
+    if (texture->mode & 8u)
     {
-        v4 = (_DWORD *)(a1_view + 10);
-        do
-        {
-            *v2 = (0x1000000);
-            *((_WORD *)v4 - 15) = 8;
-            *((_WORD *)v4 - 14) = 13;
-            *((_WORD *)v4 - 12) = 768;
-            *((_WORD *)v4 - 8) = 0;
-            *((_WORD *)v4 - 7) = 0;
-            *((_WORD *)v4 - 11) = 483;
-            *((_BYTE *)v4 - 20) = 0;
-            *((_BYTE *)v4 - 19) = 0;
-            *((_BYTE *)v4 - 18) = 0;
-            *(v4 - 2) = 0;
-            *((_WORD *)v4 - 6) = 4096;
-            *((_WORD *)v4 - 5) = 4096;
-            *(v4 - 1) = 0;
-            *v4 = 0;
-            sub_800DE31C(sf_draft_guest_address(v2), 1);
-            v4 += 11;
-            --v3;
-            result = -1;
-            v2 += 11;
-        } while (v3 != -1);
+        rectangle = texture->palette;
+        sf_load_image_native(&rectangle, texture->palette_data);
     }
-    return result;
+    texture->uploaded = 1u;
+    return 0;
 }
 
-uint32 sub_8003B030()
+static sint32 sf_angle_step_outputs(sint32 current, sint32 target, sint32 rate, uint32 mode, uint32 step, uint32 remaining, sint32 *native_step, sint32 *native_remaining)
 {
-    FUNCTION_MARKER(0x8003B030u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v0;
-    int *v1;
-    int v2;
-    int *v3;
-    int v4;
-    int v5;
-    int v6;
-    int v7;
-    sint32 result;
-
-    v0 = 1;
-    v1 = &(*SF_DRAFT_PTR(uint32, 0x8010C368u));
-    do
+    uint32 difference = (uint32)target - (uint32)current;
+    if ((sint32)difference > 2048)
+        difference -= 4096u;
+    else if ((sint32)difference < -2048)
+        difference += 4096u;
+    uint32 applied;
+    if ((mode & 0xFFu) == 1)
+        applied = sub_800C6D4C((sint32)difference, rate);
+    else
     {
-        if (*v1 > 0)
-            *v1 = (1);
-        ++v0;
-        ++v1;
-    } while (v0 < 8);
+        uint32 limit = rate;
+        if (rate < 0)
+            limit = 0u - limit;
+        if ((sint32)difference >= 0)
+            applied = (sint32)difference < (sint32)limit ? difference : limit;
+        else
+        {
+            uint32 magnitude = 0u - difference;
+            applied = (sint32)magnitude < (sint32)limit ? difference : 0u - limit;
+        }
+    }
+    if (native_step)
+        *native_step = applied;
+    else
+        w_u32(step, applied);
+    uint32 stored_step = native_step ? *native_step : r_u32(step);
+    if (native_remaining)
+        *native_remaining = difference - stored_step;
+    else
+        w_u32(remaining, difference - stored_step);
+    return 0;
+}
+
+sint32 sub_800E1480(sint32 current, sint32 target, sint32 rate, uint32 mode, uint32 step, uint32 remaining)
+{
+    FUNCTION_MARKER(0x800E1480u, "SCUS_942.40");
+    return sf_angle_step_outputs(current, target, rate, mode, step, remaining, NULL, NULL);
+}
+
+void sf_angle_step_native(sint32 from, sint32 target, sint32 factor, uint8 mode, sint32 *applied, sint32 *remaining)
+{
+    sf_angle_step_outputs(from, target, factor, mode, 0, 0, applied, remaining);
+}
+
+void sub_800848D4(uint32 packet, uint32 count)
+{
+    FUNCTION_MARKER(0x800848D4, "SCUS_942.40");
+    while (count)
+    {
+        w_u32(packet, 0x01000000);
+        w_u16(packet + 10, 8);
+        w_u16(packet + 12, 13);
+        w_u16(packet + 16, 768);
+        w_u16(packet + 24, 0);
+        w_u16(packet + 26, 0);
+        w_u16(packet + 18, 483);
+        w_u8(packet + 20, 0);
+        w_u8(packet + 21, 0);
+        w_u8(packet + 22, 0);
+        w_u32(packet + 32, 0);
+        w_u16(packet + 28, 4096);
+        w_u16(packet + 30, 4096);
+        w_u32(packet + 36, 0);
+        w_u32(packet + 40, 0);
+        sub_800DE31C(packet, 1);
+        --count;
+        packet += 44;
+    }
+}
+
+uint32 sub_8003B030(void)
+{
+    uint32 index, first, second, offset;
+    FUNCTION_MARKER(0x8003B030u, "SCUS_942.40");
+    for (index = 0u; index < 7u; ++index)
+        if (r_s32(0x8010C368u + 4u * index) > 0)
+            w_u32(0x8010C368u + 4u * index, 1u);
     sub_80044848(0);
     sub_8003B1FC();
     sub_8003B1FC();
-    v2 = 0;
-    v3 = &(*SF_DRAFT_PTR(uint32, 0x8011B874u));
-    v4 = 0;
-    do
+    for (index = 0u; index < 6u; ++index)
     {
-        v3[5] = 67109888;
-        v3 += 6;
-        SF_DRAFT_PTR(uint32, 0x8011B884u)[v4] = 67109888;
-        ++v2;
-        v4 += 6;
-    } while (v2 < 6);
-    v5 = 0;
-    v6 = 0;
-    (*SF_DRAFT_PTR(uint32, 0x8011B4D4u)) = SF_DRAFT_PTR(uint32, 0x8011B4B0u)[0];
-    (*SF_DRAFT_PTR(uint32, 0x8011B4DCu)) = SF_DRAFT_PTR(uint32, 0x8011B4B8u)[0];
-    do
+        w_u32(0x8011B888u + 24u * index, 0x04000400u);
+        w_u32(0x8011B884u + 24u * index, 0x04000400u);
+    }
+    first = r_u32(0x8011B4B0u);
+    second = r_u32(0x8011B4B8u);
+    w_u32(0x8011B4D4u, first);
+    w_u32(0x8011B4DCu, second);
+    for (index = 0u; index < 4u; ++index)
     {
-        v7 = SF_DRAFT_PTR(uint32, 0x8011B4B8u)[v6];
-        ++v5;
-        SF_DRAFT_PTR(uint32, 0x8011B4B4u)[v6] = SF_DRAFT_PTR(uint32, 0x8011B4B0u)[v6];
-        SF_DRAFT_PTR(uint32, 0x8011B4BCu)[v6] = v7;
-        result = v5 < 4;
-        v6 += 9;
-    } while (v5 < 4);
-    return result;
+        offset = 36u * index;
+        first = r_u32(0x8011B4B0u + offset);
+        second = r_u32(0x8011B4B8u + offset);
+        w_u32(0x8011B4B4u + offset, first);
+        w_u32(0x8011B4BCu + offset, second);
+    }
+    return 0u;
 }
 
 sint32 sub_8001AF64(void)
@@ -1589,7 +1490,7 @@ sint32 sub_8001AF64(void)
         {
             uint32 object = r_u32(camera);
             uint32 matrix = r_u32(object);
-            sub_800DBBD4((sint32)matrix, 0, 0x80130158u + 32u * index);
+            sub_800DBBD4(matrix, 0u, 0x80130158u + 32u * index);
             camera = r_u32(slot);
             object = r_u32(camera);
             w_u32(0x8012C9E8u + 4u * index, r_u16(object + 4u));
@@ -1606,91 +1507,89 @@ sint32 sub_8001AF64(void)
 
 sint32 sub_800CA618(void)
 {
-    FUNCTION_MARKER(0x800CA618u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v0;
-    int v1;
-    int *v2;
-    int *v3;
-
+    FUNCTION_MARKER(0x800CA618, "SCUS_942.40");
     sub_800E5000(0);
     sub_800E4C84(1);
-    v0 = 0;
     sub_800C82B8();
-    v1 = 0;
     sub_800E9024();
     sub_800E4C84(1);
     sub_800C82B8();
     sub_800E9024();
-    v2 = SF_DRAFT_PTR(int, 0x8013D560u);
-    v3 = SF_DRAFT_PTR(int, 0x8012CD10u);
-    do
+    for (uint32 offset = 0; offset < 40; offset += 20)
     {
-        sub_800E9C44(0, 0, sf_draft_guest_address(v3));
-        if (SF_DRAFT_PTR(uint32, 0x8013D560u)[v1])
-            sub_800E9C44(0, 0, sf_draft_guest_address(v2));
-        v2 += 5;
-        v3 += 5;
-        ++v0;
-        v1 += 5;
-    } while (v0 < 2);
+        sub_800E9C44(0, 0, 0x8012CD10 + offset);
+        if (r_u32(0x8013D560 + offset))
+            sub_800E9C44(0, 0, 0x8013D560 + offset);
+    }
     return sub_800E5000(0);
 }
 
-sint32 sub_800C19D0(sint32 a1, uint32 a2, sint32 a3)
+sint32 sub_800C19D0(uint32 resource, sint16 index, sint16 field)
 {
-    uint32 bank = (uint32)a1, entries;
-    sint32 index = (sint16)a2;
-    sint16 selected = (sint16)a2, field = (sint16)a3;
-    FUNCTION_MARKER(0x800C19D0u, "SCUS_942.40");
+    FUNCTION_MARKER(0x800C19D0, "SCUS_942.40");
     if (index == -1)
         return -1;
-    if ((sint32)r_u8(bank + 12u) - 1 < index)
+    if (r_u8(resource + 12) - 1 < index)
         return 0;
-    entries = r_u32(bank + 4u);
-    if ((r_u16(entries + 24u * (uint32)index) & 0x1Fu) == 11u)
+    uint32 records = r_u32(resource + 4);
+    if ((r_u16(records + index * 24) & 31) == 11)
     {
-        selected = (sint16)(a2 + 1u);
+        ++index;
         field = -1;
     }
     if (field == -2)
-        return r_u8(entries + 24u * (uint32)(sint32)selected + 9u);
+        return r_u8(records + index * 24 + 9);
     if (field == -1)
-        return r_u8(entries + 24u * (uint32)(sint32)selected + 12u);
+        return r_u8(records + index * 24 + 12);
     return 0;
 }
 
-static uint32 sf_3a7fc_read32(uint32 address)
+static sint32 sf_target_direction_ray_values(uint32 request, const SF_TARGET_RAY *native_request)
 {
-    return *SF_DRAFT_PTR(uint32, address);
+    uint32 direction, origin, scaled[3], endpoint[4], index;
+    sint32 scale, coordinate;
+    for (index = 0; index < 3; ++index)
+    {
+        direction = native_request ? 0 : r_u32(request + 16);
+        scale = native_request ? native_request->length : r_s32(request + 24);
+        coordinate = native_request ? (sint32)native_request->vector[index] : r_s32(direction + 4 * index);
+        scaled[index] = (uint32)sub_800C6D4C(coordinate, scale);
+    }
+    for (index = 0; index < 3; ++index)
+    {
+        origin = native_request ? 0 : r_u32(request);
+        endpoint[index] = (native_request ? native_request->origin[index] : r_u32(origin + 4 * index)) + scaled[index];
+    }
+    /* sf-segment-wrapper-private-fourths repair */
+    endpoint[3] = 0;
+    if (native_request)
+        return sf_target_segment_endpoint_native(native_request, endpoint);
+    /* sf-segment-wrapper-dangling-pointers repair */
+    w_u32(request + 4, 0);
+    return (uint8)sf_segment_vectors_query_native(request, NULL, endpoint);
 }
 
-sint32 sub_8003A7FC(sint32 a1)
+sint32 sub_8003A7FC(sint32 input)
 {
-    uint32 request = (uint32)a1, direction, scale, coordinate, origin;
-    uint32 scaled[3], endpoint[4];
     FUNCTION_MARKER(0x8003A7FCu, "SCUS_942.40");
-    direction = sf_3a7fc_read32(request + 16u);
-    scale = sf_3a7fc_read32(request + 24u);
-    coordinate = sf_3a7fc_read32(direction);
-    scaled[0] = (uint32)sub_800C6D4C((sint32)coordinate, (sint32)scale);
-    direction = sf_3a7fc_read32(request + 16u);
-    scale = sf_3a7fc_read32(request + 24u);
-    coordinate = sf_3a7fc_read32(direction + 4u);
-    scaled[1] = (uint32)sub_800C6D4C((sint32)coordinate, (sint32)scale);
-    direction = sf_3a7fc_read32(request + 16u);
-    scale = sf_3a7fc_read32(request + 24u);
-    coordinate = sf_3a7fc_read32(direction + 8u);
-    scaled[2] = (uint32)sub_800C6D4C((sint32)coordinate, (sint32)scale);
-    origin = sf_3a7fc_read32(request);
-    endpoint[0] = sf_3a7fc_read32(origin) + scaled[0];
-    origin = sf_3a7fc_read32(request);
-    endpoint[1] = sf_3a7fc_read32(origin + 4u) + scaled[1];
-    origin = sf_3a7fc_read32(request);
-    endpoint[2] = sf_3a7fc_read32(origin + 8u) + scaled[2];
-    *SF_DRAFT_PTR(uint32, request + 4u) = sf_draft_guest_address(endpoint);
-    /* Native XYZ padding is copied but does not drive segment geometry */
-    endpoint[3] = 0u;
-    return (uint8)sub_8003A3C8(a1);
+    return sf_target_direction_ray_values((uint32)input, NULL);
+}
+
+uint8 sf_target_direction_ray_native(const SF_TARGET_RAY *request)
+{
+    return (uint8)sf_target_direction_ray_values(0, request);
+}
+
+uint32 sf_actor_collision_direction_native(const SF_ACTOR_COLLISION_QUERY *query)
+{
+    uint32 scaled[3];
+    sint32 endpoint[4];
+    SF_ACTOR_COLLISION_QUERY segment = *query;
+    for (uint32 index = 0; index < 3; ++index)
+        scaled[index] = (uint32)sub_800C6D4C(query->vector[index], query->length);
+    for (uint32 index = 0; index < 3; ++index)
+        endpoint[index] = (sint32)((uint32)query->origin[index] + scaled[index]);
+    endpoint[3] = 0; /* sf-segment-wrapper-private-fourths repair */
+    segment.vector = endpoint;
+    return (uint8)sf_actor_collision_segment_native(&segment);
 }

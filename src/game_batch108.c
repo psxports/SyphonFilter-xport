@@ -2,7 +2,7 @@
 
 sint32 sub_80148F78(void)
 {
-    FUNCTION_MARKER(0x80148F78u, "TITLE.OVL");
+    FUNCTION_MARKER(0x80148F78u, "FULL.TITLE.OVL");
     sub_80044848(0);
     sub_8003B030();
     sub_8003B1FC();
@@ -15,10 +15,10 @@ sint32 sub_80148F78(void)
         uint32 record = 0x8014B4F0u;
         for (sint32 index = 0; index < 4; ++index)
         {
-            sint32 owner = (sint32)r_u32(0x80116964u);
+            uint32 owner = r_u32(0x80116964u);
             uint32 current = record;
             record += 44u;
-            sub_800C7B20(owner, (sint32)current);
+            sub_800C7B20(owner, current);
         }
     }
     sub_80016568(0x8014A6CCu);

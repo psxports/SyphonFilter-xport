@@ -1,27 +1,36 @@
 #include "game_draft.h"
+#include "psx_spu.h"
+#include "batch.h"
 
 void sub_80152EEC(uint32 sectors_per_block, uint8 preload)
 {
-    uint8 file[80];
+    CdlFILE file;
     uint32 loaded = 0u;
-    uint32 callback[7];
-    uint32 header, names, offsets, file_info, first_sector, fixed_models;
+    uint32 header, names, offsets, first_sector, fixed_models;
     uint32 index, model_offset, descriptor, start, end, length, blocks, sector;
     uint32 name_kind, scan, dot, flags_address, pool, data, level, list, item;
     uint32 previous = 254u, segment = 0u, count, divisor;
     sint32 models, maximum = 0, total, signed_divisor;
     uint8 pinned;
-    FUNCTION_MARKER(0x80152EECu, "INIT.DEP.OVL");
+    FUNCTION_MARKER(0x80152EECu, "FULL.INIT.OVL");
     w_u32(0x80116B54u, 5u);
     w_u32(0x8011696Cu, sectors_per_block);
     fixed_models = r_u32(0x80116A60u) + 120u;
     sub_800EC924(0x80128DF8u, 0x8014C474u, r_u32(0x80102D1Cu + 4u * (uint32)(sint32)r_s16(0x80130C88u)));
-    file_info = (uint32)sub_800DEB50((sint32)sf_draft_guest_address(file), (sint32)0x80128DF8u);
-    if (file_info == 0u)
+    if (!sf_find_data_file_native(0x80128DF8u, &file))
+    {
         sub_800DDC34(1, 0u, 0x8014C284u, 2019);
-    first_sector = (uint32)sub_800EDB24(file_info);
-    if (sub_800DF99C((sint32)0x80128DF8u, 0, sf_draft_guest_address(&loaded)) != 0)
+        /* authorized sf-init-stream-header-load-errors repair */
+        SF_DEBUG_OUTPUT(fprintf(stderr, "SF: INIT WLDEMD.HOG lookup failed\n"));
+        abort();
+    }
+    first_sector = (uint32)CdPosToInt(&file.pos);
+    if (sf_archive_header_load_native(0x80128DF8u, &loaded) != 0)
+    {
         sub_800DDC34(1, 0u, 0x8014C284u, 2023);
+        SF_DEBUG_OUTPUT(fprintf(stderr, "SF: INIT WLDEMD.HOG header load failed\n"));
+        abort();
+    }
     header = loaded;
     w_u32(0x80116A44u, header);
     names = header + r_u32(header + 12u);
@@ -36,11 +45,11 @@ void sub_80152EEC(uint32 sectors_per_block, uint8 preload)
         start = r_u32(offsets + 4u * index);
         descriptor = r_u32(0x80116BA4u) + 16u * index;
         if (index == (uint32)models - 1u)
-            end = *SF_DRAFT_PTR(uint32, file_info + 4u) - r_u32(header + 16u);
+            end = file.size - r_u32(header + 16u);
         else
             end = r_u32(offsets + 4u * index + 4u);
         sector = first_sector + ((start + r_u32(header + 16u)) >> 11);
-        sub_800EDA20((sint32)sector, descriptor + 4u);
+        CdIntToPos((sint32)sector, psx_addr(descriptor + 4u, sizeof(CdlLOC)));
         length = end - (start + 1u);
         blocks = r_u32(0x8011696Cu);
         divisor = blocks << 11;
@@ -149,8 +158,7 @@ void sub_80152EEC(uint32 sectors_per_block, uint8 preload)
                 segment = 0u;
                 if ((previous & 255u) != 254u)
                 {
-                    callback[6] = previous & 255u;
-                    sub_80080758((sint32)sf_draft_guest_address(callback));
+                    sf_terrain_page_relocate_native((sint32)(previous & 255u));
                     segment = 0u;
                 }
                 previous = item;
@@ -159,8 +167,7 @@ void sub_80152EEC(uint32 sectors_per_block, uint8 preload)
             }
             w_u32(r_u32(0x80116994u) + model_offset + 4u * segment + 4u, r_u32(descriptor));
         }
-        callback[6] = previous;
-        sub_80080758((sint32)sf_draft_guest_address(callback));
+        sf_terrain_page_relocate_native((sint32)previous);
     }
     sub_80015B68(NULL, 0u);
 }

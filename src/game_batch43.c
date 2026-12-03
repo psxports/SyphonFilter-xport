@@ -4,36 +4,24 @@
 
 uint32 sub_80034810(void)
 {
+    uint32 index, source, destination, first, second, third, fourth;
     FUNCTION_MARKER(0x80034810u, "SCUS_942.40");
-    /* TODO Unverified draft; resolve guest adapters and inferred layouts */
-
-    int v0;
-    int *v1;
-    int *v2;
-    int v3;
-    int v4;
-    int v5;
-    int v6;
-    sint32 result;
-
-    v0 = 0;
-    v1 = SF_DRAFT_PTR(int, 0x80129010u);
-    v2 = SF_DRAFT_PTR(int, 0x80128E90u);
-    do
+    for (index = 0u; index < 16u; ++index)
     {
-        v3 = v2[1];
-        v4 = v2[2];
-        v5 = v2[3];
-        *v1 = (*v2);
-        v1[1] = v3;
-        v1[2] = v4;
-        v1[3] = v5;
-        v6 = v2[5];
-        v1[4] = v2[4];
-        v1[5] = v6;
-        v1 += 6;
-        result = ++v0 < 16;
-        v2 += 6;
-    } while (v0 < 16);
-    return result;
+        source = 0x80128E90u + 24u * index;
+        destination = 0x80129010u + 24u * index;
+        first = r_u32(source);
+        second = r_u32(source + 4u);
+        third = r_u32(source + 8u);
+        fourth = r_u32(source + 12u);
+        w_u32(destination, first);
+        w_u32(destination + 4u, second);
+        w_u32(destination + 8u, third);
+        w_u32(destination + 12u, fourth);
+        first = r_u32(source + 16u);
+        second = r_u32(source + 20u);
+        w_u32(destination + 16u, first);
+        w_u32(destination + 20u, second);
+    }
+    return 0;
 }

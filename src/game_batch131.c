@@ -1,4 +1,5 @@
 #include "game_draft.h"
+#include "psx_spu.h"
 
 uint32 sub_80082358(void)
 {
@@ -18,51 +19,52 @@ uint32 sub_80082358(void)
 
 uint32 sub_80152D6C(void)
 {
-    uint8 file[80];
-    uint32 group, offset, index, address, name, file_address, cursor;
+    CdlFILE file;
+    uint32 group, offset, index, address, suffix, sector, cursor, directory;
     sint32 found;
-    FUNCTION_MARKER(0x80152D6Cu, "INIT.DEP.OVL");
+    FUNCTION_MARKER(0x80152D6C, "FULL.INIT.OVL");
     sub_80082358();
-    for (group = 0u; group < 2u; ++group)
+    for (group = 0; group < 2; ++group)
     {
-        address = 0x80127CA8u + 32u * group;
-        for (index = 32u; index != 0u; --index)
-            w_u8(address + index - 1u, 0u);
-        name = group == 0u ? 0x8014C0A8u : 0x8014C470u;
-        sub_800EC924(0x8012FF68u, 0x8014C45Cu, r_u32(0x80102D1Cu + 4u * (uint32)(sint32)r_s16(0x80130C88u)), name);
-        found = sub_800DEB50((sint32)sf_draft_guest_address(file), (sint32)0x8012FF68u);
-        if (group == 0u && found == 0)
-            sub_800DDC34(1, 0u, 0x8014C284u, 1830);
-        if (found != 0)
+        address = 0x80127CA8 + 32 * group;
+        for (index = 32; index; --index)
+            w_u8(address + index - 1, 0);
+        suffix = group ? 0x8014C470 : 0x8014C0A8;
+        directory = r_u32(0x80102D1C + 4 * (uint32)r_s16(0x80130C88));
+        sf_sprintf_two_strings_native(psx_addr(0x8012FF68, 80), 0x8014C45C, directory, suffix);
+        found = sf_find_data_file_native(0x8012FF68, &file);
+        if (!group && !found)
+            sub_800DDC34(1, 0, 0x8014C284, 1830);
+        if (found)
         {
-            w_u16(0x8011606Au, r_u16(0x8011606Au) + 1u);
-            file_address = (uint32)sub_800EDB24((uint32)found) + 1u;
-            offset = 528u * group;
-            cursor = 0x8012DBB8u;
-            for (index = 0u; index < 33u; ++index)
+            w_u16(0x8011606A, r_u16(0x8011606A) + 1);
+            sector = CdPosToInt(&file.pos) + 1;
+            offset = 528 * group;
+            cursor = 0x8012DBB8;
+            for (index = 0; index < 33; ++index)
             {
                 address = cursor + offset;
-                w_u32(address, 0u);
-                sub_800EDA20((sint32)file_address, address + 4u);
-                cursor += 16u;
-                w_u8(address + 9u, (uint8)index);
-                w_u8(address + 10u, (uint8)index);
-                file_address += 16u;
+                w_u32(address, 0);
+                CdIntToPos(sector, psx_addr(address + 4, sizeof(CdlLOC)));
+                cursor += 16;
+                w_u8(address + 9, index);
+                w_u8(address + 10, index);
+                sector += 16;
             }
         }
     }
-    return 0u;
+    return 0;
 }
 
 void sub_800CD808(sint32 first, sint32 second)
 {
     FUNCTION_MARKER(0x800CD808u, "SCUS_942.40.DEP");
-    w_u32(0x801164B8u, (uint32)first);
-    w_u32(0x801164C0u, (uint32)second);
+    w_u32(0x801164B8u, first);
+    w_u32(0x801164C0u, second);
 }
 
 void sub_800CD818(sint16 value)
 {
     FUNCTION_MARKER(0x800CD818u, "SCUS_942.40.DEP");
-    w_u16(0x801164BCu, (uint16)value);
+    w_u16(0x801164BCu, value);
 }

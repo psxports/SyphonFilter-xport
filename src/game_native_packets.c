@@ -10,7 +10,7 @@ uint32 sub_800E7F54(uint32 ordering_tag, uint32 packet)
     uint32 offset;
     if (!xport_memory_pointer_identity(node, 4u, &region, &offset) || region != XPORT_MEMORY_DRAM)
     {
-        fprintf(stderr, "Unbound native primitive packet address %08X\n", packet);
+        SF_DEBUG_OUTPUT(fprintf(stderr, "Unbound native primitive packet address %08X\n", packet));
         abort();
     }
     node[0] = (node[0] & 0xFF000000u) | (tag[0] & 0xFFFFFFu);

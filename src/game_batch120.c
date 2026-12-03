@@ -1,8 +1,8 @@
 #include "game_draft.h"
 
-void sub_801486A8(void)
+uint32 sub_801486A8(void)
 {
-    FUNCTION_MARKER(0x801486A8u, "TITLE.OVL");
+    FUNCTION_MARKER(0x801486A8u, "FULL.TITLE.OVL");
     uint32 index, descriptor = 0x8014B4F0u;
     uint32 linked;
     sub_8001629C();
@@ -11,6 +11,7 @@ void sub_801486A8(void)
         linked = r_u32(descriptor + 40u);
         w_u32(descriptor + 20u, 0u);
         if (linked != 0u)
-            sub_800C7B68((sint32)r_u32(0x80116964u), (sint32)descriptor);
+            sub_800C7B68(r_u32(0x80116964u), descriptor);
     }
+    return 0u;
 }

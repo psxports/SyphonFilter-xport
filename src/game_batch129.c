@@ -44,19 +44,3 @@ uint32 sub_800F594C(sint16 sequence, sint16 track, sint8 mode, sint16 repeats)
     FUNCTION_MARKER(0x800F594Cu, "SCUS_942.40");
     return sub_800F5B44(sequence, track, mode, (sint8)repeats);
 }
-
-uint32 sub_8013F5BC(uint32 value)
-{
-    FUNCTION_MARKER(0x8013F5BCu, "MOVIE.OVL");
-    if (r_s32(0x80142A3Cu) > 0)
-    {
-        sub_800EC914(SF_DRAFT_PTR(char, 0x8013D690u));
-        return 0u;
-    }
-    w_u32(0x80142A3Cu, 1u);
-    w_u32(0x80142A40u, 0u);
-    w_u32(0x80142A44u, 0u);
-    w_u32(0x80142A48u, value);
-    sub_80140EE0(0x8013F624u);
-    return 1u;
-}

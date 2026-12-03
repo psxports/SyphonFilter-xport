@@ -9,15 +9,15 @@ sint32 sub_80056588(void)
         w_u32(0x8012F120u + 4u * index, 0xFFFFFFFFu);
         w_u8(0x8011678Cu + index, 0u);
     }
-    w_u16(0x8011679Cu, 0xFFFFFFFFu);
-    w_u16(0x801167A0u, 0xFFFFFFFFu);
-    w_u16(0x801167A4u, 0xFFFFFFFFu);
-    w_u16(0x801168C4u, 0xFFFFFFFFu);
-    w_u16(0x801167B0u, 0xFFFFFFFFu);
-    w_u16(0x801167B4u, 0xFFFFFFFFu);
-    w_u16(0x80116A7Cu, 0xFFFFFFFFu);
-    w_u16(0x80116B44u, 0xFFFFFFFFu);
-    w_u16(0x80116914u, 0xFFFFFFFFu);
+    w_u16(0x8011679Cu, 0xFFFFu);
+    w_u16(0x801167A0u, 0xFFFFu);
+    w_u16(0x801167A4u, 0xFFFFu);
+    w_u16(0x801168C4u, 0xFFFFu);
+    w_u16(0x801167B0u, 0xFFFFu);
+    w_u16(0x801167B4u, 0xFFFFu);
+    w_u16(0x80116A7Cu, 0xFFFFu);
+    w_u16(0x80116B44u, 0xFFFFu);
+    w_u16(0x80116914u, 0xFFFFu);
     w_u8(0x80116988u, 0x00000000u);
     w_u32(0x801168CCu, 0x00000000u);
     w_u8(0x801169FCu, 0u);
@@ -58,7 +58,7 @@ uint32 sub_80032730(void)
         w_u16(0x8012C860u + 8u * (index - 1u), 0xFFFFu);
     result = r_u16(r_u32(0x80116A60u) + 76u);
     w_u32(0x801169BCu, 0u);
-    w_u16(0x8010BA9Eu, (uint16)result);
+    w_u16(0x8010BA9Eu, result);
     return result;
 }
 

@@ -1,3 +1,4 @@
+#include "game_diagnostics.h"
 /* Compile the canonical SDK and the project bridge in one translation unit */
 #include "../../xport/src/psx.c"
 
@@ -221,6 +222,11 @@ sint32 sf_gte_execute(uint32 command)
     VECTOR input;
     VECTOR output;
     SVECTOR vector;
+    if (command == 0x780010u)
+    {
+        xport_gte_execute(command);
+        return 1;
+    }
     if (command == 0x480012u || command == 0x49e012u || command == 0x486012u)
     {
         xport_gte_mvmva(command);
@@ -303,7 +309,7 @@ sint32 sf_gte_execute(uint32 command)
             break;
         }
         default:
-            fprintf(stderr, "Unsupported SF GTE command %08X\n", command);
+            SF_DEBUG_OUTPUT(fprintf(stderr, "Unsupported SF GTE command %08X\n", command));
             return 0;
     }
     finish_flag();

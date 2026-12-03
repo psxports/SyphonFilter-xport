@@ -1,11 +1,22 @@
 #include "game_draft.h"
+#include "batch.h"
 #include "psx_gpu.h"
 #include <string.h>
 #include <stdlib.h>
 
+void sf_native_pad_enable_analog(void)
+{
+    /* host controllers have no PS1 analog-mode button */
+    for (sint32 port = 0; port <= 0x10; port += 0x10)
+    {
+        if (PadInfoMode(port, 2, 0) && PadInfoMode(port, 3, 0) == 0)
+            (void)PadSetMainMode(port, 1, 0);
+    }
+}
+
 __declspec(noreturn) void _break(uint32 code, uint32 subcode)
 {
-    fprintf(stderr, "Guest BREAK exception %u,%u\n", code, subcode);
+    SF_DEBUG_OUTPUT(fprintf(stderr, "Guest BREAK exception %u,%u\n", code, subcode));
     abort();
 }
 
@@ -41,13 +52,13 @@ sint32 sub_800E7F14(sint8 depth, sint8 blend, sint16 x, sint16 y)
     return ((depth & 3) << 7) | ((blend & 3) << 5) | ((y & 0x100) >> 4) | ((x & 0x3FF) >> 6) | ((y & 0x200) << 2);
 }
 
-sint32 sub_800E7F94(sint32 packet, sint32 dither, sint32 draw_display, sint16 page)
+uint32 sub_800E7F94(uint32 packet, sint32 draw_display, sint32 dither, uint32 page)
 {
-    uint8 *bytes = SF_DRAFT_PTR(uint8, packet);
-    uint32 command = 0xE1000000u | (draw_display ? 0x200u : 0u) | ((uint32)page & 0x9FFu) | (dither ? 0x400u : 0u);
-    bytes[3] = 1u;
-    xport_store_le32(bytes + 4u, command);
-    return (sint32)command;
+    FUNCTION_MARKER(0x800E7F94u, "SCUS_942.40");
+    w_u8(packet + 3u, 1);
+    uint32 command = psx_draw_mode(draw_display, dither, page);
+    w_u32(packet + 4u, command);
+    return command;
 }
 
 sint32 sub_800EBBC4(uint32 source, sint32 destination)
@@ -60,11 +71,8 @@ extern void sf_gte_write_data(uint32 index, uint32 value);
 extern uint32 sf_gte_read_data(uint32 index);
 extern sint32 sf_gte_execute(uint32 command);
 
-uint32 sub_800EADF4(uint32 matrix, uint32 input, uint32 output)
+void sf_apply_matrix_lv_native(const uint32 *rotation, const sint32 *vector, uint32 result[3])
 {
-    uint32 *rotation = SF_DRAFT_PTR(uint32, matrix);
-    sint32 *vector = SF_DRAFT_PTR(sint32, input);
-    uint32 *result = SF_DRAFT_PTR(uint32, output);
     uint32 high[3], low[3], high_mac[3];
     uint32 index;
     uint16 r22;
@@ -91,14 +99,16 @@ uint32 sub_800EADF4(uint32 matrix, uint32 input, uint32 output)
     sf_gte_execute(0x49E012u);
     for (index = 0u; index < 3u; ++index)
         result[index] = sf_gte_read_data(25u + index) + (high_mac[index] << 3);
+}
+
+uint32 sub_800EADF4(uint32 matrix, uint32 input, uint32 output)
+{
+    sf_apply_matrix_lv_native(psx_addr(matrix, 18u), psx_addr(input, 12u), psx_addr(output, 12u));
     return output;
 }
 
-static uint32 sf_native_mul_rotation(uint32 left, uint32 right, uint32 output)
+static void sf_native_mul_rotation(const uint32 *matrix, const uint16 *operand, uint32 *result)
 {
-    uint32 *matrix = SF_DRAFT_PTR(uint32, left);
-    uint16 *operand = SF_DRAFT_PTR(uint16, right);
-    uint32 *result = SF_DRAFT_PTR(uint32, output);
     uint32 columns[3][3];
     uint32 column, row;
     for (row = 0u; row < 5u; ++row)
@@ -116,29 +126,29 @@ static uint32 sf_native_mul_rotation(uint32 left, uint32 right, uint32 output)
     result[1] = (columns[2][0] & 0xFFFFu) | (columns[0][1] << 16);
     result[2] = (columns[1][1] & 0xFFFFu) | (columns[2][1] << 16);
     result[4] = columns[2][2];
-    return output;
 }
 
-sint32 sub_800E92F0(uint32 left, uint32 right)
+sint32 sf_matrix_compose_right_native(const uint32 first[8], uint32 second[8])
 {
     uint32 translated[3];
-    uint32 *first = SF_DRAFT_PTR(uint32, left);
-    uint32 *second = SF_DRAFT_PTR(uint32, right);
-    sub_800EADF4(left, sf_draft_guest_address(second + 5), sf_draft_guest_address(translated));
-    sf_native_mul_rotation(left, right, right);
+    sf_apply_matrix_lv_native(first, (const sint32 *)(second + 5), translated);
+    sf_native_mul_rotation(first, (const uint16 *)second, second);
     second[5] = translated[0] + first[5];
     second[6] = translated[1] + first[6];
     second[7] = translated[2] + first[7];
     return (sint32)second[7];
 }
 
-static sint32 sf_native_compose_inplace(uint32 left, uint32 right)
+sint32 sub_800E92F0(uint32 left, uint32 right)
+{
+    return sf_matrix_compose_right_native(psx_addr(left, 32u), psx_addr(right, 32u));
+}
+
+static sint32 sf_native_compose_inplace(uint32 *first, const uint32 *second)
 {
     uint32 translated[3];
-    uint32 *first = SF_DRAFT_PTR(uint32, left);
-    uint32 *second = SF_DRAFT_PTR(uint32, right);
-    sub_800EADF4(left, sf_draft_guest_address(second + 5), sf_draft_guest_address(translated));
-    sf_native_mul_rotation(left, right, left);
+    sf_apply_matrix_lv_native(first, (const sint32 *)(second + 5), translated);
+    sf_native_mul_rotation(first, (const uint16 *)second, first);
     first[5] += translated[0];
     first[6] += translated[1];
     first[7] += translated[2];
@@ -161,11 +171,10 @@ static void sf_native_copy_matrix(uint32 *destination, const uint32 *source)
     }
 }
 
-sint32 sub_800EA0E4(uint32 coordinate, uint32 output)
+sint32 sf_coordinate_world_native(uint32 coordinate, uint32 destination[8])
 {
     sint32 depth = 0, invalid = 100;
     uint32 current = coordinate, result;
-    uint32 *destination = SF_DRAFT_PTR(uint32, output);
     for (;;)
     {
         uint32 *node = SF_DRAFT_PTR(uint32, current);
@@ -212,7 +221,7 @@ Compose:
     {
         uint32 address = r_u32(0x8013B840u + ((uint32)depth - 1u) * 4u);
         uint32 *node;
-        sf_native_compose_inplace(output, address + 4u);
+        sf_native_compose_inplace(destination, psx_addr(address + 4u, 32u));
         address = r_u32(0x8013B840u + ((uint32)depth - 1u) * 4u);
         --depth;
         node = SF_DRAFT_PTR(uint32, address);
@@ -222,6 +231,11 @@ Compose:
         node[0] = result;
     }
     return (sint32)result;
+}
+
+sint32 sub_800EA0E4(uint32 coordinate, uint32 output)
+{
+    return sf_coordinate_world_native(coordinate, psx_addr(output, 32u));
 }
 
 static sint32 sf_native_checked_divide(sint32 numerator, sint32 denominator)
@@ -268,7 +282,7 @@ uint32 sub_800E9C44(uint16 offset, uint16 point, uint32 descriptor)
     table[3] = point;
     table[4] = ordering_table + (4u << (length & 31u)) - 4u;
     if (r_u8(0x8010F41Au) >= 2u)
-        fprintf(stderr, "ClearOTagR(%08x,%d)...\n", ordering_table, 1u << (table[0] & 31u));
+        SF_DEBUG_OUTPUT(fprintf(stderr, "ClearOTagR(%08x,%d)...\n", ordering_table, 1u << (table[0] & 31u)));
     sf_native_graphics_require_idle();
     ClearOTagR(SF_DRAFT_PTR(uint32, ordering_table), (sint32)(1u << (table[0] & 31u)));
     /* Preserve the SDK header after the synchronous reverse-link operation */
@@ -283,7 +297,7 @@ static uint32 sf_native_sort_packet(uint32 packet, uint32 ordering_table, uint16
     sint32 index = (sint32)((uint32)depth - table[2]);
     uint32 link;
     if (index < 0)
-        fprintf(stderr, "ps_sort_sprite,bg: z resolution overflow\n");
+        SF_DEBUG_OUTPUT(fprintf(stderr, "ps_sort_sprite,bg: z resolution overflow\n"));
     link = table[1] + (uint32)index * 4u;
     w_u32(packet, r_u32(link));
     w_u8(packet + 3u, words);
@@ -397,44 +411,28 @@ static sint32 sf_native_video_callback(void *context, uint32 target)
     return sf_native_guest_callback(context, target);
 }
 
-static sint32 sf_native_clamp(sint32 value, sint32 low, sint32 high)
+void sf_native_display_timing_update(void)
 {
-    return value < low ? low : value > high ? high : value;
-}
-
-/* Match the public PutDispEnv GP1 range calculation */
-void sf_native_update_video(const DISPENV *display)
-{
+    GpuDisplayTiming display;
     PsxCrtcState profile;
-    uint32 pal = r_u32(0x8010F3B8u), interlace;
-    sint32 x0, x1, y0, y1;
-    if (pal > 1u)
-    {
-        fprintf(stderr, "Unsupported native video mode %u\n", pal);
+    uint32 pal, interlace;
+    if (!gpu_get_display_timing(&display))
         abort();
-    }
-    x0 = 10 * display->screen.x + 608;
-    x1 = x0 + (display->screen.w ? 10 * display->screen.w : 2560);
-    y0 = display->screen.y + (pal ? 19 : 16);
-    y1 = y0 + (display->screen.h ? display->screen.h : 240);
-    x0 = sf_native_clamp(x0, 500, 3290);
-    x1 = sf_native_clamp(x1, x0 + 80, 3290);
-    y0 = sf_native_clamp(y0, 16, pal ? 310 : 256);
-    y1 = sf_native_clamp(y1, y0 + 2, pal ? 312 : 258);
-    interlace = display->isinter || display->disp.h >= (pal ? 289 : 257);
+    pal = (display.mode >> 3) & 1u;
+    interlace = (display.mode >> 5) & 1u;
     if (!sf_video_initialized)
     {
         memset(&profile, 0, sizeof(profile));
         profile.pal = pal;
         profile.horizontal_total = pal ? 3406u : 3413u;
         profile.vertical_total = pal ? 314u : 263u;
-        profile.horizontal_start = (uint32)x0;
-        profile.horizontal_end = (uint32)x1;
-        profile.vertical_start = (uint32)y0;
-        profile.vertical_end = (uint32)y1;
-        /* Timer1 uses HBlank; no dot-clock consumer is bound here */
+        profile.horizontal_start = display.horizontal_start;
+        profile.horizontal_end = display.horizontal_end;
+        profile.vertical_start = display.vertical_start;
+        profile.vertical_end = display.vertical_end;
+        // timer1 consumes hblank; no dot-clock consumer is bound
         profile.dot_divider = 1u;
-        memset(sf_draft_guest_ptr(0x8010F358u), 0, 32u);
+        memset(psx_addr(0x8010F358u, 32u), 0, 32u);
         psx_vblank_bind(NULL, NULL, 0u);
         VSyncCallback(NULL);
         sf_card_poll_field = 0u;
@@ -447,10 +445,10 @@ void sf_native_update_video(const DISPENV *display)
     {
         if (pal != sf_video_pal)
         {
-            fprintf(stderr, "Native video standard change needs clock reconfiguration\n");
+            SF_DEBUG_OUTPUT(fprintf(stderr, "SF: native video standard change requires clock reconfiguration\n"));
             abort();
         }
-        if (!sf_native_video_configure((uint32)x0, (uint32)x1, (uint32)y0, (uint32)y1, interlace))
+        if (!sf_native_video_configure(display.horizontal_start, display.horizontal_end, display.vertical_start, display.vertical_end, interlace))
             abort();
     }
 }
@@ -463,12 +461,13 @@ uint32 sf_native_reset_callbacks(void)
         return 0u;
     if (!r_u32(0xA0000100u) && !SetConf(16, 4, 0x801FFF00u))
     {
-        fprintf(stderr, "Native cold BIOS kernel initialization failed\n");
+        SF_DEBUG_OUTPUT(fprintf(stderr, "Native cold BIOS kernel initialization failed\n"));
         abort();
     }
     ResetCallbackPSX();
     psx_bios_bind_guest_callback_service(sf_native_guest_callback, NULL);
     psx_root_counter_bind(0x8010F33Cu, 0u);
+    psx_native_irq_spu_bus_bind();
     w_u16(0x1F801074u, 0u);
     w_u16(0x1F801070u, 0u);
     /* Preserve original SDK data without installing guest exception code */
@@ -535,7 +534,7 @@ void sf_native_init_graph(uint32 width, uint32 height, uint32 flags, uint32 dith
     }
     w_u16(0x8013C638u, (uint16)(flags & 4u));
     PutDispEnv(display);
-    sf_native_update_video(display);
+    sf_native_display_timing_update();
     InitGeom();
     SetFarColor(0, 0, 0);
     SetGeomOffset(0, 0);
@@ -598,14 +597,42 @@ void sf_native_define_display(uint32 x0, uint32 y0, uint32 x1, uint32 y1)
     sf_update_geometry_origin();
 }
 
-void sub_800E8FA4(void)
+uint32 sub_800E8FA4(void)
 {
+    /* TODO: reconcile the existing GsSetDrawBuffClip boundary during integration */
     sf_update_draw_origin();
+    return 0x8012F038;
 }
 
-void sub_800E8E94(void)
+uint32 sub_800E8E94(void)
 {
-    sf_update_geometry_origin();
+    FUNCTION_MARKER(0x800E8E94, "SCUS_942.40");
+    if (r_s16(0x8013C638) != 0)
+    {
+        uint32 offset = (uint32)(sint32)r_s16(0x8013C5B4) << 1;
+        uint16 base_x = r_u16(0x8012C7B0);
+        uint16 buffer_x = r_u16(0x801287D8 + offset);
+        uint16 base_y, buffer_y;
+        w_u16(0x8012F9FA, 0);
+        w_u16(0x8012F9F8, 0);
+        w_u16(0x8012F040, base_x + buffer_x);
+        base_y = r_u16(0x8012C7B2);
+        buffer_y = r_u16(0x80128874 + offset);
+        w_u16(0x8012F042, base_y + buffer_y);
+        return sub_800E5664(0x8012F038);
+    }
+    else
+    {
+        sint16 buffer = r_s16(0x8013C5B4);
+        sint32 base_x = r_s16(0x8012C7B0);
+        sint32 x = base_x + r_s16(buffer ? 0x801287D8 : 0x801287DA);
+        sint32 base_y = r_s16(0x8012C7B2);
+        sint32 y = base_y + r_s16(buffer ? 0x80128874 : 0x80128876);
+        SetGeomOffset(x, y);
+        w_u16(0x8012F9F8, x);
+        w_u16(0x8012F9FA, y);
+        return base_y;
+    }
 }
 
 void sf_native_continuation_enter(void);
@@ -620,7 +647,7 @@ void sub_800E9024(void)
     w_u16(0x8012F098u, r_u16(0x801287D8u + 2u * index));
     w_u16(0x8012F09Au, r_u16(0x80128874u + 2u * index));
     PutDispEnv(display);
-    sf_native_update_video(display);
+    sf_native_display_timing_update();
     SetDispMask(1);
     serial = r_u32(0x8013C5B0u) + 1u;
     w_u32(0x8013C5B0u, serial ? serial : 1u);
@@ -632,8 +659,8 @@ void sub_800E9024(void)
 
 void sf_native_init_3d(void)
 {
-    w_u16(0x8012C7B0u, (uint16)(r_u32(0x8012FFB0u) / 2u));
-    w_u16(0x8012C7B2u, (uint16)(r_u32(0x80130108u) / 2u));
+    w_u16(0x8012C7B0u, (uint16)(r_s32(0x8012FFB0u) / 2));
+    w_u16(0x8012C7B2u, (uint16)(r_s32(0x80130108u) / 2));
     sf_update_geometry_origin();
     w_u32(0x8013B8C4u, 10u);
     w_u32(0x8013B8C0u, 0u);
@@ -674,7 +701,8 @@ uint32 sub_800EC894(uint32 destination, uint32 source)
 
 void sub_800E95B4(sint32 screen)
 {
-    gte_write_h((uint16)screen);
+    FUNCTION_MARKER(0x800E95B4u, "SCUS_942.40");
+    SetGeomScreen(screen);
 }
 
 void sub_800EC904(uint32 seed)
@@ -694,14 +722,36 @@ void sf_native_cdcontrol(uint32 command, uint32 parameter, uint32 result)
 {
     if (!CdControl((uint8)command, parameter ? (uint8 *)sf_draft_guest_ptr(parameter) : NULL, result ? (uint8 *)sf_draft_guest_ptr(result) : NULL))
     {
-        fprintf(stderr, "Native CD command %u failed\n", command);
+        SF_DEBUG_OUTPUT(fprintf(stderr, "Native CD command %u failed\n", command));
         abort();
     }
 }
 
-void sf_native_main_sprintf(char *destination, const char *format, const char *level)
+static const char *sf_startup_string_native(uint32 address)
 {
-    sprintf(destination, format, level);
+    uint32 length = 0;
+    while (r_u8(address + length))
+        ++length;
+    return psx_addr(address, (size_t)length + 1);
+}
+
+void sf_native_main_sprintf(char *destination, uint32 format_address, uint32 level_address)
+{
+    const char *format = sf_startup_string_native(format_address);
+    const char *level;
+    sint32 length;
+    if (strcmp(format, "\\COMMON\\%s.DEM;1"))
+    {
+        SF_DEBUG_OUTPUT(fprintf(stderr, "SF: Unsupported native demo filename format at %08X\n", format_address));
+        abort();
+    }
+    level = sf_startup_string_native(level_address);
+    length = snprintf(destination, 32, format, level);
+    if (length < 0 || length >= 32)
+    {
+        SF_DEBUG_OUTPUT(fprintf(stderr, "SF: Unsupported native demo filename length\n"));
+        abort();
+    }
 }
 
 sint32 sub_800E5000(sint32 mode)
@@ -714,12 +764,11 @@ sint32 sub_800E5000(sint32 mode)
     return result;
 }
 
-sint32 sub_800E52AC(uint32 rectangle, sint32 pixels)
+sint32 sf_load_image_native(PSX_RECT *region, uint32 pixels)
 {
-    PSX_RECT *region = SF_DRAFT_PTR(PSX_RECT, rectangle);
     sint32 result;
     sf_native_graphics_require_idle();
-    /* The original direct queue uploader clamps the caller rectangle */
+    /* the original direct queue uploader clamps the caller rectangle */
     if (region->w < 0)
         region->w = 0;
     else if (region->w > r_s16(0x8010F41Cu))
@@ -728,23 +777,56 @@ sint32 sub_800E52AC(uint32 rectangle, sint32 pixels)
         region->h = 0;
     else if (region->h > r_s16(0x8010F41Eu))
         region->h = r_s16(0x8010F41Eu);
-    result = LoadImagePSX(region, SF_DRAFT_PTR(uint32, (uint32)pixels));
+    if (region->w < 0 || region->h < 0)
+        abort();
+    size_t bytes = (size_t)region->w * (size_t)region->h * 2u;
+    uint32 *source = psx_addr(pixels, bytes);
+    if (!source)
+        abort();
+    result = LoadImagePSX(region, source);
     if (result < 0 || gpu_transfer_observation_failed())
         abort();
     return result;
 }
 
+sint32 sub_800E52AC(uint32 rectangle, sint32 pixels)
+{
+    PSX_RECT *region = psx_addr(rectangle, sizeof(PSX_RECT));
+    if (!region)
+        abort();
+    return sf_load_image_native(region, (uint32)pixels);
+}
+
+sint32 sub_800E530C(uint32 rectangle, sint32 pixels)
+{
+    PSX_RECT *region;
+    uint32 *destination;
+    size_t bytes;
+    sf_native_graphics_require_idle();
+    region = psx_addr(rectangle, sizeof(PSX_RECT));
+    if (!region || region->w < 0 || region->h < 0)
+        abort();
+    bytes = (size_t)region->w * (size_t)region->h * 2u;
+    destination = psx_addr((uint32)pixels, bytes);
+    if (!destination)
+        abort();
+    return StoreImage(region, destination);
+}
+
 sint32 sub_800E5ED4(sint32 packet, sint32 dfe, sint32 dtd, uint16 page, sint32 window)
 {
+    uint32 native_word;
     uint8 *bytes = SF_DRAFT_PTR(uint8, packet);
     uint32 texture = 0u;
     uint32 address = (uint32)window;
     uint32 mode = 0xE1000000u | (dtd ? 0x200u : 0u) | (dfe ? 0x400u : 0u) | ((uint32)page & 0x9FFu);
     bytes[3] = 2u;
-    xport_store_le32(bytes + 4u, mode);
+    native_word = mode;
+    memcpy(bytes + 4u, &native_word, sizeof(native_word));
     if (address)
         texture = 0xE2000000u | ((uint32)(r_u8(address + 2u) >> 3) << 15) | ((uint32)(r_u8(address) >> 3) << 10) | (((0u - (uint32)(sint32)r_s16(address + 6u)) & 255u) >> 3 << 5) | (((0u - (uint32)(sint32)r_s16(address + 4u)) & 255u) >> 3);
-    xport_store_le32(bytes + 8u, texture);
+    native_word = texture;
+    memcpy(bytes + 8u, &native_word, sizeof(native_word));
     return (sint32)texture;
 }
 

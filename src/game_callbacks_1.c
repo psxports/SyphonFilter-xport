@@ -3,32 +3,33 @@ void sf_callback_arity_error(uint32 target, uint32 expected, uint32 received);
 void sf_callback_image_error(uint32 target, const char *image);
 sint32 sub_8002A404(uint32 object);
 sint32 sub_8002A528(sint16 a1, sint16 a2);
-sint32 sub_8002A634(sint16 a1, sint16 a2);
-sint32 sub_8002A784(sint16 a1, sint16 a2);
+uint32 sub_8002A634(sint16 object_index, sint16 expected_type);
+uint32 sub_8002A784(sint16 original, sint16 kind);
 void sub_8002AB34(uint32 event_address);
+void sub_8002B820(uint32 event_address);
 void sub_8002AD54(uint32 event_address);
-void sub_8002AF78(sint32 entity);
+uint32 sub_8002AF78(sint32 entity);
 sint32 sub_8002AFB4(sint32 entity);
 void sub_8002AFF0(uint32 event_address);
 uint32 sub_8002B2C0(uint32 event_address);
 void sub_8002B38C(uint32 event_address);
-sint32 sub_8002BA08(sint32 a1, sint32 a2);
+sint32 sub_8002BA08(uint32 entity, sint32 mode);
 sint32 sub_8002BDC0(sint32 a1);
-sint32 sub_8002BF74(sint32 a1, sint32 a2);
-sint32 sub_8002C2E8(sint32 a1, sint32 a2, sint8 a3);
-sint32 sub_8002C378(sint32 a1);
+uint32 sub_8002BF74(uint32 actor, sint32 kind);
+uint32 sub_8002C2E8(uint32 actor, uint32 source, uint8 enabled);
+uint32 sub_8002C378(uint32 actor);
 void sub_8002C3E8(sint32 a1);
 uint32 sub_8002D224(sint32 entity);
-sint32 sub_8002D2C8(sint32 a1);
-sint32 sub_8002D2D8(sint32 a1);
-sint32 sub_8002D2E8(sint32 a1);
+uint32 sub_8002D2C8(uint32 callback);
+uint32 sub_8002D2D8(uint32 callback);
+uint32 sub_8002D2E8(uint32 callback);
 uint32 sub_8002D2F8(uint32 entity_index, sint32 expected_type);
-sint32 sub_8002D56C(sint32 a1);
-sint32 sub_8002D57C(sint32 a1);
-void sub_8002D58C(sint32 a1);
+uint32 sub_8002D56C(uint32 callback);
+uint32 sub_8002D57C(uint32 callback);
+void sub_8002D58C(uint32 event);
 uint32 sub_8002E13C(uint32 entity);
-void sub_8002E230(uint32 entity);
-sint32 sub_8002E344(uint32 object);
+uint32 sub_8002E230(uint32 entity);
+uint32 sub_8002E344(uint32 object);
 uint32 sub_8002E390(uint32 entity, uint32 value);
 uint32 sub_8002E55C(uint32 entity, sint16 type);
 void sub_8002E6F4(uint32 entity, sint16 type, sint32 source);
@@ -38,10 +39,10 @@ sint32 sub_8002F568(void);
 sint32 sub_8002F598(void);
 uint32 sub_8002F5D8(sint32 mode);
 sint32 sub_8002F804(void);
-sint32 sub_8002FA48(sint8 mode);
+sint32 sub_8002FA48(uint8 mode);
 sint32 sub_8002FB1C(void);
 uint32 sub_8002FC18(void);
-uint32 sub_8002FC5C(uint32 output);
+uint32 sub_8002FC5C(sint32 *output);
 uint32 sub_8002FD18(sint32 phase);
 uint32 sub_8002FF6C(sint32 actor);
 sint32 sub_80030574(void);
@@ -49,26 +50,26 @@ uint32 sub_80030684(void);
 sint32 sub_80030CB8(void);
 sint32 sub_80030CC0(void);
 uint32 sub_80030CC8(uint32 object);
-sint32 sub_80030DA8(sint32 a1);
-sint32 sub_80030EEC(sint32 a1);
-uint32 sub_80030FA4(sint32 a1);
-uint32 sub_8003129C(sint32 a1);
-sint32 sub_80031488(sint32 a1);
-uint32 sub_80031918(sint32 a1);
+sint32 sub_80030DA8(uint32 actor);
+sint32 sub_80030EEC(uint32 actor);
+uint32 sub_80030FA4(uint32 actor);
+uint32 sub_8003129C(uint32 actor);
+sint32 sub_80031488(uint32 actor);
+uint32 sub_80031918(uint32 control);
 uint32 sub_8003194C(sint32 a1);
 sint32 sub_80031D00(sint32 a1);
 sint32 sub_80031E7C(void);
-sint32 sub_80031F2C(sint32 a1, sint32 a2, uint8 mode);
-sint32 sub_80032340(sint32 a1);
+sint32 sub_80031F2C(uint32 actor, sint32 target_index, uint8 mode);
+sint32 sub_80032340(uint32 actor);
 uint32 sub_80032730(void);
-sint32 sub_80032784(sint32 a1, sint32 a2, sint32 a3, uint8 a4);
-uint32 sub_800329A4(sint32 object);
+sint32 sub_80032784(uint32 actor, uint32 control, sint32 kind, uint8 initial);
+uint32 sub_800329A4(uint32 object);
 sint32 sub_800329E8(void);
-sint32 sub_80032A1C(uint32 a1, sint32 a2);
+sint32 sub_80032A1C(sint16 identity, sint32 mode);
 sint32 sub_80032BA8(sint16 a1, sint32 a2);
-sint32 sub_80032C24(uint32 a1);
-sint32 sub_80033090(sint32 a1, sint32 a2);
-uint32 sub_8003320C(sint32 a1, sint32 a2);
+sint32 sub_80032C24(sint16 identity);
+sint32 sub_80033090(sint16 identity, sint32 event);
+uint32 sub_8003320C(uint32 actor, sint32 mode);
 sint32 sub_8003352C(sint32 a1, uint8 a2);
 sint32 sub_800340AC(sint32 a1, uint32 a2, uint32 a3, uint32 a4);
 sint32 sub_80034450(sint32 a1, uint32 a2, uint32 a3, sint32 a4, sint32 a9, uint32 a10);
@@ -78,7 +79,7 @@ uint32 sub_80034810(void);
 sint32 sub_80034870(void);
 sint32 sub_800348D0(void);
 uint32 sub_80034964(void);
-BOOL sub_800349F8(void);
+sint32 sub_800349F8(void);
 uint32 sub_80034A58(void);
 sint32 sub_80034C28(void);
 sint32 sub_80034C30(sint32 entity_index);
@@ -88,44 +89,44 @@ void sub_800354FC(void);
 void sub_8003550C(uint32 value, sint8 flag);
 sint32 sub_80035524(void);
 void sub_8003558C(sint8 value);
-BOOL sub_8003559C(sint32 a1);
-BOOL sub_80035638(sint32 a1);
-BOOL sub_8003566C(sint32 a1);
-sint32 sub_800356CC(sint32 a1);
-sint32 sub_800357CC(sint32 a1, sint32 a2);
+sint32 sub_8003559C(uint32 actor);
+sint32 sub_80035638(uint32 actor);
+sint32 sub_8003566C(uint32 actor);
+sint32 sub_800356CC(uint32 actor);
+sint32 sub_800357CC(uint32 state, uint32 pad);
 sint32 sub_800358DC(uint32 a1, sint8 a2, uint32 a3);
-sint32 sub_80035B24(sint32 a1);
+sint32 sub_80035B24(uint32 state);
 uint32 sub_80035C04(uint32 a1);
 sint32 sub_80035D58(uint32 a1);
-void sub_80035F44(sint32 a1);
-sint32 sub_80035F4C(uint32 a1, uint32 a2, uint32 a3);
+void sub_80035F44(uint32 state);
+sint32 sub_80035F4C(uint32 source, uint32 direction, uint8 mode);
 sint32 sub_800362C4(uint32 a1);
 sint32 sub_80036A1C(sint32 a1);
 sint32 sub_80038098(uint32 a1);
 void sub_800382B0(uint32 a1);
-void sub_80038AB4(sint32 a1, sint32 a2);
+void sub_80038AB4(uint32 state, uint32 pad);
 uint32 sub_80038E1C(uint32 a1);
-sint32 sub_80039410(sint32 a1);
+sint32 sub_80039410(uint32 state);
 void sub_80039708(sint8 a1);
-BOOL sub_80039718(sint32 a1, sint32 a2, sint32 a3);
+sint32 sub_80039718(uint32 archive, uint32 name, uint32 output);
 sint32 sub_80039778(uint32 a1, sint32 a2, sint32 a3);
-sint32 sub_800398A8(sint32 a1, sint16 a2, sint16 a3);
-sint32 sub_80039920(sint32 a1, sint32 a2);
-sint32 sub_800399AC(sint32 a1, sint32 a2);
+sint32 sub_800398A8(uint32 state, sint16 x, sint16 y);
+sint32 sub_80039920(uint32 owner, uint32 group);
+sint32 sub_800399AC(uint32 owner, uint32 group);
 sint32 sub_80039B44(uint32 a1, sint32 a2, sint32 a3, sint16 a4);
 uint32 sub_80039CF4(sint32 a1);
-sint32 sub_80039E38(sint32 a1, sint32 a2, uint32 a3);
+sint32 sub_80039E38(uint32 archive, sint16 count, uint32 groups);
 uint32 sub_80039F60(sint32 a1);
 uint32 sub_80039F84(uint32 a1);
-BOOL sub_80039FDC(sint32 a1);
+sint32 sub_80039FDC(uint32 archive);
 uint32 sub_8003A050(void);
 uint32 sub_8003A090(sint32 count);
 uint32 sub_8003A1A8(uint32 block);
-sint32 sub_8003A2A8(sint32 a1, uint32 a2);
+sint32 sub_8003A2A8(uint32 actor, uint32 output);
 sint32 sub_8003A3C8(sint32 a1);
 sint32 sub_8003A7FC(sint32 a1);
 sint32 sub_8003A8BC(sint32 request);
-sint32 sub_8003B020(sint32 a1);
+uint32 sub_8003B020(uint32 value);
 uint32 sub_8003B030(void);
 sint32 sub_8003B1FC(void);
 sint32 sub_8003B2A4(sint32 a1);
@@ -141,15 +142,15 @@ sint32 sub_8003CD50(void);
 uint32 sub_8003CE88(void);
 sint32 sub_8003CED0(uint32 a1);
 sint32 sub_8003D000(sint32 a1);
-BOOL sub_8003D100(void);
+sint32 sub_8003D100(void);
 sint32 sub_8003D99C(sint32 a1, uint32 a2);
 sint32 sub_8003DB64(void);
-BOOL sub_8003E2D4(uint32 a1);
+sint32 sub_8003E2D4(uint32 a1);
 sint32 sub_8003E6E0(sint8 a1);
 uint32 sub_8003E87C(void);
 sint32 sub_8003E908(sint32 a1);
 sint32 sub_8003E984(uint32 a1, sint32 a2);
-uint32 sub_8003EE3C(const sint32 *position, sint32 changed, sint32 kind);
+uint32 sub_8003EE3C(uint32 position, sint32 changed, sint32 kind);
 sint32 sub_8003F2F0(uint32 a1);
 sint32 sub_8003F4B0(uint32 a1);
 sint32 sub_8003F634(void);
@@ -164,7 +165,7 @@ sint32 sub_80040128(void);
 void sub_80040154(sint16 a1, sint16 a2, sint32 a3);
 uint32 sub_800401A0(sint16 start, sint16 limit, uint32 callback);
 sint32 sub_80040294(void);
-sint32 sub_800405F4(unsigned __int8 a1, sint32 a2);
+sint32 sub_800405F4(uint8 a1, sint32 a2);
 sint32 sub_80040B50(uint32 a1, uint32 a2);
 uint32 sub_80040BA8(sint32 mode);
 uint32 sub_80040E7C(void);
@@ -174,9 +175,9 @@ sint32 sub_800410D0(uint32 a1);
 uint32 sub_80041830(uint32 a1);
 sint32 sub_800426A0(uint32 a1);
 sint32 sub_8004308C(uint8 a1);
-sint32 sub_80044008(unsigned __int8 a1);
+sint32 sub_80044008(uint8 a1);
 sint32 sub_80044780(uint8 a1);
-sint32 sub_800447E4(unsigned __int8 a1);
+sint32 sub_800447E4(uint8 a1);
 sint32 sub_80044848(sint32 a1);
 uint32 sub_80044870(void);
 sint32 sub_80044968(sint32 a1, sint32 a2, sint32 a3);
@@ -190,35 +191,35 @@ sint32 sub_80045A84(sint32 a1);
 sint32 sub_80045B10(sint32 a1, uint32 a2);
 sint32 sub_80045C04(sint32 a1);
 sint32 sub_80045E24(sint32 a1, sint32 a2, sint32 a3);
-sint32 sub_80045F84(sint32 a1, uint32 a2);
+sint32 sub_80045F84(sint32 a1, uint8 a2);
 sint32 sub_800463D0(sint32 a1);
-sint32 sub_80046468(uint32 a1, sint32 a2, sint32 a3);
+sint32 sub_80046468(sint16 a1, sint32 a2, sint32 a3);
 uint32 sub_80046550(sint16 a1, sint16 a2);
 uint32 sub_80046584(sint32 a1);
 sint32 sub_800469B8(sint32 a1, uint32 a2, uint32 a3);
 sint32 sub_80046A3C(sint32 a1);
 uint32 sub_80046A54(uint32 value);
 uint32 sub_80046A64(uint32 value);
-void sub_80046A74(sint32 a1, sint8 a2);
-sint32 sub_80047D34(sint32 a1, sint32 a2);
+void sub_80046A74(sint32 a1, uint8 a2);
+sint32 sub_80047D34(uint16 a1, sint32 a2);
 sint32 sub_80048210(sint32 a1, uint32 a2);
 sint32 sub_800482B8(uint32 a1, uint32 a2);
 sint32 sub_80048354(uint32 a1, uint32 a2);
 sint32 sub_80048420(uint32 a1);
 void sub_80048628(sint32 a1, uint32 a2);
-sint32 sub_80048884(sint32 a1, sint32 a2, sint32 a3, sint32 a4, sint8 a9);
+sint32 sub_80048884(sint32 a1, uint32 a2, uint32 a3, uint32 a4, uint8 a9);
 void sub_800489EC(void);
 uint32 sub_800489F8(sint32 a1);
-sint32 sub_80048A70(sint32 object);
+sint32 sub_80048A70(uint32 target);
 sint32 sub_80048B0C(sint32 a1);
 sint32 sub_80048D58(sint32 a1);
 sint32 sub_80048F3C(sint32 a1, sint8 a2, sint8 a3);
 sint32 sub_800493F0(sint32 a1, sint8 a2, uint8 a3);
 sint32 sub_80049690(sint32 a1, sint8 a2, uint8 a3);
 void sub_80049774(void);
-sint32 sub_80049854(void);
-sint32 sub_800498B4(void);
-sint32 sub_80049ACC(void);
+void sub_80049854(void);
+void sub_800498B4(void);
+void sub_80049ACC(void);
 void sub_80049B24(void);
 void sub_80049D20(void);
 sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint32 *result)
@@ -234,7 +235,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x8002A634u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_8002A634((sint16)args[0], (sint16)args[1]);
+        *result = sub_8002A634((sint16)args[0], (sint16)args[1]);
         return 1;
     case 0x8002A784u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
@@ -250,7 +251,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x8002AF78u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        sub_8002AF78((sint32)args[0]); *result = 0;
+        *result = sub_8002AF78((sint32)args[0]);
         return 1;
     case 0x8002AFB4u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -268,9 +269,14 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
         sub_8002B38C((uint32)args[0]); *result = 0;
         return 1;
+    case 0x8002B820u:
+        if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
+        sub_8002B820(args[0]);
+        *result = 0;
+        return 1;
     case 0x8002BA08u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_8002BA08((sint32)args[0], (sint32)args[1]);
+        *result = (uint32)sub_8002BA08(args[0], (sint32)args[1]);
         return 1;
     case 0x8002BDC0u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -278,15 +284,15 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x8002BF74u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_8002BF74((sint32)args[0], (sint32)args[1]);
+        *result = sub_8002BF74(args[0], (sint32)args[1]);
         return 1;
     case 0x8002C2E8u:
         if (argc < 3u) sf_callback_arity_error(target, 3u, argc);
-        *result = (uint32)sub_8002C2E8((sint32)args[0], (sint32)args[1], (sint8)args[2]);
+        *result = sub_8002C2E8(args[0], args[1], (uint8)args[2]);
         return 1;
     case 0x8002C378u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8002C378((sint32)args[0]);
+        *result = sub_8002C378(args[0]);
         return 1;
     case 0x8002C3E8u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -298,15 +304,15 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x8002D2C8u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8002D2C8((sint32)args[0]);
+        *result = sub_8002D2C8(args[0]);
         return 1;
     case 0x8002D2D8u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8002D2D8((sint32)args[0]);
+        *result = sub_8002D2D8(args[0]);
         return 1;
     case 0x8002D2E8u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8002D2E8((sint32)args[0]);
+        *result = sub_8002D2E8(args[0]);
         return 1;
     case 0x8002D2F8u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
@@ -314,11 +320,11 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x8002D56Cu:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8002D56C((sint32)args[0]);
+        *result = sub_8002D56C(args[0]);
         return 1;
     case 0x8002D57Cu:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8002D57C((sint32)args[0]);
+        *result = sub_8002D57C(args[0]);
         return 1;
     case 0x8002D58Cu:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -330,11 +336,11 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x8002E230u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        sub_8002E230((uint32)args[0]); *result = 0;
+        *result = sub_8002E230(args[0]);
         return 1;
     case 0x8002E344u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8002E344((uint32)args[0]);
+        *result = sub_8002E344(args[0]);
         return 1;
     case 0x8002E390u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
@@ -371,7 +377,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x8002FA48u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8002FA48((sint8)args[0]);
+        *result = (uint32)sub_8002FA48((uint8)args[0]);
         return 1;
     case 0x8002FB1Cu:
         *result = (uint32)sub_8002FB1C();
@@ -380,9 +386,13 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         *result = (uint32)sub_8002FC18();
         return 1;
     case 0x8002FC5Cu:
+    {
+        sint32 selected;
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8002FC5C((uint32)args[0]);
+        *result = sub_8002FC5C(args[0] ? &selected : NULL);
+        if (args[0]) w_u32(args[0], (uint32)selected);
         return 1;
+    }
     case 0x8002FD18u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
         *result = (uint32)sub_8002FD18((sint32)args[0]);
@@ -409,27 +419,27 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80030DA8u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80030DA8((sint32)args[0]);
+        *result = (uint32)sub_80030DA8((uint32)args[0]);
         return 1;
     case 0x80030EECu:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80030EEC((sint32)args[0]);
+        *result = (uint32)sub_80030EEC((uint32)args[0]);
         return 1;
     case 0x80030FA4u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80030FA4((sint32)args[0]);
+        *result = (uint32)sub_80030FA4((uint32)args[0]);
         return 1;
     case 0x8003129Cu:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8003129C((sint32)args[0]);
+        *result = (uint32)sub_8003129C((uint32)args[0]);
         return 1;
     case 0x80031488u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80031488((sint32)args[0]);
+        *result = (uint32)sub_80031488((uint32)args[0]);
         return 1;
     case 0x80031918u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80031918((sint32)args[0]);
+        *result = (uint32)sub_80031918((uint32)args[0]);
         return 1;
     case 0x8003194Cu:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -444,29 +454,29 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80031F2Cu:
         if (argc < 3u) sf_callback_arity_error(target, 3u, argc);
-        *result = (uint32)sub_80031F2C((sint32)args[0], (sint32)args[1], (uint8)args[2]);
+        *result = (uint32)sub_80031F2C((uint32)args[0], (sint32)args[1], (uint8)args[2]);
         return 1;
     case 0x80032340u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80032340((sint32)args[0]);
+        *result = (uint32)sub_80032340((uint32)args[0]);
         return 1;
     case 0x80032730u:
         *result = (uint32)sub_80032730();
         return 1;
     case 0x80032784u:
         if (argc < 4u) sf_callback_arity_error(target, 4u, argc);
-        *result = (uint32)sub_80032784((sint32)args[0], (sint32)args[1], (sint32)args[2], (uint8)args[3]);
+        *result = (uint32)sub_80032784((uint32)args[0], (uint32)args[1], (sint32)args[2], (uint8)args[3]);
         return 1;
     case 0x800329A4u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_800329A4((sint32)args[0]);
+        *result = (uint32)sub_800329A4((uint32)args[0]);
         return 1;
     case 0x800329E8u:
         *result = (uint32)sub_800329E8();
         return 1;
     case 0x80032A1Cu:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_80032A1C((uint32)args[0], (sint32)args[1]);
+        *result = (uint32)sub_80032A1C((sint16)args[0], (sint32)args[1]);
         return 1;
     case 0x80032BA8u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
@@ -474,15 +484,15 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80032C24u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80032C24((uint32)args[0]);
+        *result = (uint32)sub_80032C24((sint16)args[0]);
         return 1;
     case 0x80033090u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_80033090((sint32)args[0], (sint32)args[1]);
+        *result = (uint32)sub_80033090((sint16)args[0], (sint32)args[1]);
         return 1;
     case 0x8003320Cu:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_8003320C((sint32)args[0], (sint32)args[1]);
+        *result = (uint32)sub_8003320C((uint32)args[0], (sint32)args[1]);
         return 1;
     case 0x8003352Cu:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
@@ -551,23 +561,23 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x8003559Cu:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8003559C((sint32)args[0]);
+        *result = (uint32)sub_8003559C(args[0]);
         return 1;
     case 0x80035638u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80035638((sint32)args[0]);
+        *result = (uint32)sub_80035638(args[0]);
         return 1;
     case 0x8003566Cu:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8003566C((sint32)args[0]);
+        *result = (uint32)sub_8003566C(args[0]);
         return 1;
     case 0x800356CCu:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_800356CC((sint32)args[0]);
+        *result = (uint32)sub_800356CC(args[0]);
         return 1;
     case 0x800357CCu:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_800357CC((sint32)args[0], (sint32)args[1]);
+        *result = (uint32)sub_800357CC(args[0], args[1]);
         return 1;
     case 0x800358DCu:
         if (argc < 3u) sf_callback_arity_error(target, 3u, argc);
@@ -575,7 +585,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80035B24u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80035B24((sint32)args[0]);
+        *result = (uint32)sub_80035B24(args[0]);
         return 1;
     case 0x80035C04u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -587,11 +597,11 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80035F44u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        sub_80035F44((sint32)args[0]); *result = 0;
+        sub_80035F44(args[0]); *result = 0;
         return 1;
     case 0x80035F4Cu:
         if (argc < 3u) sf_callback_arity_error(target, 3u, argc);
-        *result = (uint32)sub_80035F4C((uint32)args[0], (uint32)args[1], (uint32)args[2]);
+        *result = (uint32)sub_80035F4C(args[0], args[1], (uint8)args[2]);
         return 1;
     case 0x800362C4u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -611,7 +621,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80038AB4u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        sub_80038AB4((sint32)args[0], (sint32)args[1]); *result = 0;
+        sub_80038AB4(args[0], args[1]); *result = 0;
         return 1;
     case 0x80038E1Cu:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -619,7 +629,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80039410u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80039410((sint32)args[0]);
+        *result = (uint32)sub_80039410(args[0]);
         return 1;
     case 0x80039708u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -627,7 +637,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80039718u:
         if (argc < 3u) sf_callback_arity_error(target, 3u, argc);
-        *result = (uint32)sub_80039718((sint32)args[0], (sint32)args[1], (sint32)args[2]);
+        *result = (uint32)sub_80039718(args[0], args[1], args[2]);
         return 1;
     case 0x80039778u:
         if (argc < 3u) sf_callback_arity_error(target, 3u, argc);
@@ -635,15 +645,15 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x800398A8u:
         if (argc < 3u) sf_callback_arity_error(target, 3u, argc);
-        *result = (uint32)sub_800398A8((sint32)args[0], (sint16)args[1], (sint16)args[2]);
+        *result = (uint32)sub_800398A8(args[0], (sint16)args[1], (sint16)args[2]);
         return 1;
     case 0x80039920u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_80039920((sint32)args[0], (sint32)args[1]);
+        *result = (uint32)sub_80039920(args[0], args[1]);
         return 1;
     case 0x800399ACu:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_800399AC((sint32)args[0], (sint32)args[1]);
+        *result = (uint32)sub_800399AC(args[0], args[1]);
         return 1;
     case 0x80039B44u:
         if (argc < 4u) sf_callback_arity_error(target, 4u, argc);
@@ -655,7 +665,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80039E38u:
         if (argc < 3u) sf_callback_arity_error(target, 3u, argc);
-        *result = (uint32)sub_80039E38((sint32)args[0], (sint32)args[1], (uint32)args[2]);
+        *result = (uint32)sub_80039E38(args[0], (sint16)args[1], args[2]);
         return 1;
     case 0x80039F60u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -667,7 +677,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80039FDCu:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80039FDC((sint32)args[0]);
+        *result = (uint32)sub_80039FDC(args[0]);
         return 1;
     case 0x8003A050u:
         *result = (uint32)sub_8003A050();
@@ -682,7 +692,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x8003A2A8u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_8003A2A8((sint32)args[0], (uint32)args[1]);
+        *result = (uint32)sub_8003A2A8(args[0], args[1]);
         return 1;
     case 0x8003A3C8u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -698,7 +708,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x8003B020u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_8003B020((sint32)args[0]);
+        *result = sub_8003B020(args[0]);
         return 1;
     case 0x8003B030u:
         *result = (uint32)sub_8003B030();
@@ -783,7 +793,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x8003EE3Cu:
         if (argc < 3u) sf_callback_arity_error(target, 3u, argc);
-        *result = (uint32)sub_8003EE3C(SF_DRAFT_PTR(const sint32, args[0]), (sint32)args[1], (sint32)args[2]);
+        *result = (uint32)sub_8003EE3C(args[0], (sint32)args[1], (sint32)args[2]);
         return 1;
     case 0x8003F2F0u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -836,7 +846,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x800405F4u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_800405F4((unsigned __int8)args[0], (sint32)args[1]);
+        *result = (uint32)sub_800405F4((uint8)args[0], (sint32)args[1]);
         return 1;
     case 0x80040B50u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
@@ -875,7 +885,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80044008u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_80044008((unsigned __int8)args[0]);
+        *result = (uint32)sub_80044008((uint8)args[0]);
         return 1;
     case 0x80044780u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -883,7 +893,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x800447E4u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
-        *result = (uint32)sub_800447E4((unsigned __int8)args[0]);
+        *result = (uint32)sub_800447E4((uint8)args[0]);
         return 1;
     case 0x80044848u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -937,7 +947,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80045F84u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_80045F84((sint32)args[0], (uint32)args[1]);
+        *result = (uint32)sub_80045F84((sint32)args[0], (uint8)args[1]);
         return 1;
     case 0x800463D0u:
         if (argc < 1u) sf_callback_arity_error(target, 1u, argc);
@@ -945,7 +955,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80046468u:
         if (argc < 3u) sf_callback_arity_error(target, 3u, argc);
-        *result = (uint32)sub_80046468((uint32)args[0], (sint32)args[1], (sint32)args[2]);
+        *result = (uint32)sub_80046468((sint16)args[0], (sint32)args[1], (sint32)args[2]);
         return 1;
     case 0x80046550u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
@@ -973,11 +983,11 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80046A74u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        sub_80046A74((sint32)args[0], (sint8)args[1]); *result = 0;
+        sub_80046A74((sint32)args[0], (uint8)args[1]); *result = 0;
         return 1;
     case 0x80047D34u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
-        *result = (uint32)sub_80047D34((sint32)args[0], (sint32)args[1]);
+        *result = (uint32)sub_80047D34((uint16)args[0], (sint32)args[1]);
         return 1;
     case 0x80048210u:
         if (argc < 2u) sf_callback_arity_error(target, 2u, argc);
@@ -1001,7 +1011,7 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         return 1;
     case 0x80048884u:
         if (argc < 5u) sf_callback_arity_error(target, 5u, argc);
-        *result = (uint32)sub_80048884((sint32)args[0], (sint32)args[1], (sint32)args[2], (sint32)args[3], (sint8)args[4]);
+        *result = (uint32)sub_80048884((sint32)args[0], (uint32)args[1], (uint32)args[2], (uint32)args[3], (uint8)args[4]);
         return 1;
     case 0x800489ECu:
         sub_800489EC(); *result = 0;
@@ -1038,13 +1048,13 @@ sint32 sf_callbacks_page_1(uint32 target, uint32 argc, const uint32 *args, uint3
         sub_80049774(); *result = 0;
         return 1;
     case 0x80049854u:
-        *result = (uint32)sub_80049854();
+        sub_80049854(); *result = 0;
         return 1;
     case 0x800498B4u:
-        *result = (uint32)sub_800498B4();
+        sub_800498B4(); *result = 0;
         return 1;
     case 0x80049ACCu:
-        *result = (uint32)sub_80049ACC();
+        sub_80049ACC(); *result = 0;
         return 1;
     case 0x80049B24u:
         sub_80049B24(); *result = 0;

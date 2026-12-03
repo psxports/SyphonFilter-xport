@@ -1,835 +1,525 @@
 #include "game_draft.h"
+#include "batch.h"
 /* TODO Resolve exact missing SDK declarations and adapters */
-extern uint32 sub_80040328();
-extern uint32 sub_800404D0();
-extern uint32 sub_80040548();
+
 extern sint32 sub_800454C4(uint32 index);
-extern sint32 sub_8008B718(uint32 output, sint16 count, sint16 item, uint8 flag, uint8 flag2);
-extern uint32 sub_8008B7C8();
-extern uint32 sub_8008B8B0();
-extern uint32 sub_8008CB5C();
 
 /* TODO Integrate guest pointer and missing SDK adapters before use */
 
-// FUNCTION_MARKER 0x8008CF8Cu 0x8008cf8c
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_8008CF8C(sint8 a1)
+static void sf_pickup_existing_text(char output[64], sint16 item, uint8 first_flag, uint8 second_flag)
 {
-    FUNCTION_MARKER(0x8008CF8Cu, "SCUS_942.40");
-    int v1 = SF_DRAFT_GP;
-    int v2;
-    int v3;
-    int v5;
-    __int16 *v6;
-    int v7;
-    int v8;
-    int v9;
-    char v10;
-    int v11;
-    int v12;
-    uint8 v13;
-    int v14;
-    int v15;
-    int *v16;
-    int v17;
-    int v18;
-    __int16 v19;
-    int v20;
-    int v21;
-    int v22;
-    int v23;
-    int v24;
-    int v25;
-    int v29[16];
-    char v30[64];
-    char v31;
-    char v32;
-    uint8 v33;
-    char v34;
+    uint32 category, format, arguments[2];
+    category = sub_8008B668(item, first_flag, second_flag);
+    format = r_u32(0x80116154);
+    arguments[0] = r_u32(0x8010DE20 + 4 * (uint32)(sint32)item);
+    arguments[1] = category;
+    sf_format_words_bounded_native(output, 64, format, arguments, 2);
+}
 
-    v31 = a1;
-    v2 = *SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)) + 24));
-    v33 = 0;
-    v3 = *SF_DRAFT_PTR(__int16, (v2 + 8));
-    v34 = 0;
-    if (v3 <= 0)
+static void sf_pickup_quantity_text(char output[64], sint16 count, sint16 item, uint8 first_flag, uint8 second_flag)
+{
+    uint32 category, format, arguments[4];
+    category = sub_8008B668(item, first_flag, second_flag);
+    format = r_u32(0x80116150);
+    arguments[2] = count == 1 ? 0x80116140 : 0x80116378;
+    arguments[3] = r_u32(0x80116170);
+    arguments[0] = r_u32(0x8010DE20 + 4 * (uint32)(sint32)item);
+    arguments[1] = category;
+    sf_format_words_bounded_native(output, 64, format, arguments, 4);
+}
+
+static void sf_pickup_added_text(char output[64], sint32 count, sint16 item)
+{
+    uint32 format, arguments[3];
+    format = r_u32(0x8011614C);
+    arguments[1] = (uint16)(item - 18) < 2 && count != 1 ? 0x80116378 : 0x80116140;
+    arguments[2] = r_u32(0x80116170);
+    arguments[0] = r_u32(0x8010DE20 + 4 * (uint32)(sint32)item);
+    sf_format_words_bounded_native(output, 64, format, arguments, 3);
+}
+
+sint32 sub_8008CF8C(sint8 collect_value)
+{
+    FUNCTION_MARKER(0x8008CF8C, "SCUS_942.40");
+    char item_text[64], extra_text[64];
+    uint32 player, body, index, row, table, actor, type_index, definitions;
+    uint32 kind, check_kind, bits, format, arguments[1];
+    sint32 identity, type, amount, target;
+    sint16 item, quantity;
+    uint8 collect = collect_value;
+    uint8 any_changed = 0, any_removed = 0, remove, item_changed, extra_changed;
+    uint8 first_flag, second_flag, variant;
+    player = r_u32(0x80116B9C);
+    if (r_s16(r_u32(player + 24) + 8) <= 0)
         return 0;
-    v5 = *SF_DRAFT_PTR(_DWORD, (v1 + 3032)) - 1;
-    if (v5 >= 0)
+    index = r_u32(0x80116840) - 1;
+    row = 0x80121738 + 8 * index;
+    while ((sint32)index >= 0)
     {
-        v6 = SF_DRAFT_PTR(short, SF_DRAFT_PTR(uint16, 0x80121738u)[4 * v5]);
-        v7 = 4 * v5;
-        while (v31)
+        if (!collect)
         {
-            v9 = *v6;
-            if (v9 != -1)
+            if (r_s16(row + 6))
+                goto next_item;
+        }
+        else
+        {
+            identity = r_s16(row);
+            if (identity != -1)
             {
-                v8 = *SF_DRAFT_PTR(_BYTE, r_u32((76 * v9 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52))) & 0x20;
-            LABEL_9:
-                if (v8)
-                    goto LABEL_59;
+                table = r_u32(0x80115CCC);
+                actor = r_u32(table + 76 * (uint32)identity + 52);
+                if (r_u8(actor) & 0x20)
+                    goto next_item;
             }
-            v10 = 0;
-            v11 = *v6;
-            v32 = 0;
-            if (v11 == -1)
+        }
+        extra_changed = 0;
+        identity = r_s16(row);
+        item_changed = 0;
+        if (identity == -1)
+            type = -1;
+        else if (identity == 666)
+            type = 666;
+        else
+        {
+            table = r_u32(0x80115CCC);
+            type_index = r_u32(table + 76 * (uint32)identity);
+            definitions = r_u32(0x80116B98);
+            type = r_s16(definitions + 20 * type_index);
+        }
+        remove = 0;
+        if (type == -1)
+            remove = 1;
+        else
+        {
+            identity = r_s16(row);
+            table = r_u32(0x80115CCC);
+            actor = r_u32(table + 76 * (uint32)identity + 52);
+            if (r_u8(actor + 34) == 2 || type == 99)
+                remove = 1;
+        }
+        kind = r_u8(row + 3);
+        check_kind = kind == 2 ? 1 : kind;
+        if (check_kind)
+        {
+            bits = r_u32(0x80115FBC + 4 * (check_kind >> 5));
+            if (bits & (1u << (check_kind & 31)))
             {
-                v12 = -1;
-            }
-            else if (v11 == 666)
-            {
-                v12 = 666;
-            }
-            else
-            {
-                v12 = *SF_DRAFT_PTR(__int16, (20 * *SF_DRAFT_PTR(_DWORD, (76 * v11 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)))) + (*SF_DRAFT_PTR(uint32, 0x80116B98u))));
-            }
-            v13 = 0;
-            if (v12 == -1 || *SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (76 * *v6 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52)) + 34)) == 2 || v12 == 99)
-                v13 = 1;
-            v14 = (uint8)SF_DRAFT_PTR(uint8, 0x8012173Bu)[v7 * 2];
-            v15 = 1;
-            if (v14 != 2)
-                v15 = (uint8)SF_DRAFT_PTR(uint8, 0x8012173Bu)[v7 * 2];
-            if (v15)
-            {
-                v16 = SF_DRAFT_PTR(uint32, 0x80115FBCu);
-                v17 = v15;
-                if (((unsigned int)SF_DRAFT_PTR(uint32, 0x80115FBCu) & 3) != 0)
+                first_flag = check_kind - 19 >= 2;
+                second_flag = check_kind - 6 >= 2;
+                if (!(uint8)sub_800454C4(check_kind))
                 {
-                    v17 = v15 + 8 * ((unsigned int)SF_DRAFT_PTR(uint32, 0x80115FBCu) & 3);
-                    v16 = SF_DRAFT_PTR(int, ((unsigned int)SF_DRAFT_PTR(uint32, 0x80115FBCu) & 0xFFFFFFFC));
-                }
-                if ((v16[v17 >> 5] & (1 << (v17 & 0x1F))) != 0)
-                {
-                    if (sub_800454C4(v15))
-                    {
-                        sub_8008B7C8(sf_draft_guest_address(v30), SF_DRAFT_PTR(uint16, 0x8010C39Cu)[16 * v14], (unsigned int)(v15 - 19) >= 2, (unsigned int)(v15 - 6) >= 2);
-                    }
-                    else
-                    {
-                        v18 = SF_DRAFT_PTR(uint16, 0x8012173Cu)[v7];
-                        v32 = 1;
-                        v19 = sub_80045554(v15, v18);
-                        sub_8008B718(sf_draft_guest_address(v30), (sint16)v19, (sint16)SF_DRAFT_PTR(uint16, 0x8010C39Cu)[16 * v14], (uint8)((unsigned int)(v15 - 19) >= 2), (uint8)((unsigned int)(v15 - 6) >= 2));
-                    }
+                    amount = r_s16(row + 4);
+                    item_changed = 1;
+                    quantity = (sint16)sub_80045554(check_kind, amount);
+                    item = r_s16(0x8010C39C + 32 * kind);
+                    sf_pickup_quantity_text(item_text, quantity, item, first_flag, second_flag);
                 }
                 else
                 {
-                    v32 = 1;
-                    sub_8004532C(v15, SF_DRAFT_PTR(uint16, 0x8012173Cu)[v7]);
-                    sub_8008B82C(sf_draft_guest_address(v30), SF_DRAFT_PTR(uint16, 0x8012173Cu)[v7], SF_DRAFT_PTR(uint16, 0x8010C39Cu)[16 * v14]);
-                    if (v15 == 18)
-                        sub_8006C620(130, 0, 1);
+                    item = r_s16(0x8010C39C + 32 * kind);
+                    sf_pickup_existing_text(item_text, item, first_flag, second_flag);
                 }
-                sub_8008CD00(sf_draft_guest_address(v30), v14);
             }
-            v20 = (uint8)SF_DRAFT_PTR(uint8, 0x8012173Au)[v7 * 2];
-            if (SF_DRAFT_PTR(uint8, 0x8012173Au)[v7 * 2])
+            else
             {
-                if (v20 == 1)
-                {
-                    if (*SF_DRAFT_PTR(__int16, (*SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)) + 24)) + 6)) >= 600)
-                    {
-                        sub_8008B8B0(sf_draft_guest_address(v29));
-                    }
-                    else
-                    {
-                        v10 = 1;
-                        sub_8008B82C(sf_draft_guest_address(v29), 1, 24);
-                        if (v13)
-                        {
-                            v21 = *SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)) + 24));
-                            v22 = *SF_DRAFT_PTR(__int16, (v21 + 6)) + 250;
-                            if (v22 >= 601)
-                                LOWORD(v22) = 600;
-                            *SF_DRAFT_PTR(_WORD, (v21 + 6)) = v22;
-                        }
-                        else
-                        {
-                            *SF_DRAFT_PTR(_WORD, (*SF_DRAFT_PTR(_DWORD, ((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)) + 24)) + 6)) = 600;
-                        }
-                    }
-                    sub_8008CD00(sf_draft_guest_address((char *)v29), 26);
-                }
-                else if (v20 == 2)
-                {
-                    if (SF_DRAFT_PTR(uint16, 0x80121738u)[v7] == -1)
-                        sub_800DDC34(1, 0, 0x80012D48u, 883);
-                    v23 = *SF_DRAFT_PTR(__int16, (76 * *SF_DRAFT_PTR(__int16, (*SF_DRAFT_PTR(_DWORD, (76 * SF_DRAFT_PTR(uint16, 0x80121738u)[v7] + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52)) + 2)) + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 48));
-                    v10 = 1;
-                    if (v23 == -1)
-                    {
-                        sub_800DDC34(1, 0, 0x80012D48u, 886);
-                        v10 = 1;
-                    }
-                    sub_8008B82C(sf_draft_guest_address(v29), 1, 25);
-                    sub_8004532C(23, 0);
-                    if (v23 != -1)
-                        sub_80015364(0x1Bu, 5u, SF_DRAFT_PTR(uint16, 0x80121738u)[v7], v23, 0, 0, 0, 0);
-                    sub_80085D04(sf_draft_guest_address(v29), 0);
-                }
+                item_changed = 1;
+                amount = r_s16(row + 4);
+                sub_8004532C(check_kind, amount);
+                amount = r_s16(row + 4);
+                item = r_s16(0x8010C39C + 32 * kind);
+                sf_pickup_added_text(item_text, amount, item);
+                if (check_kind == 18)
+                    sub_8006C620(130, 0, 1);
             }
-            if (v32 || (v24 = v13, v10))
-            {
-                if (v31)
-                {
-                    v25 = *v6;
-                    if (v25 != -1)
-                        sub_8008CB5C(v25);
-                }
-                v33 = 1;
-                if (!v13)
-                    goto LABEL_59;
-                v34 = 1;
-                v24 = v13;
-            }
-            if (v24)
-                sub_8008BFEC(v5);
-        LABEL_59:
-            v6 -= 4;
-            --v5;
-            v7 -= 4;
-            if (v5 < 0)
-                goto LABEL_60;
+            sf_item_message_native(item_text, kind);
         }
-        v8 = SF_DRAFT_PTR(uint16, 0x8012173Eu)[v7];
-        goto LABEL_9;
+        variant = r_u8(row + 2);
+        if (variant == 1)
+        {
+            player = r_u32(0x80116B9C);
+            if (r_s16(r_u32(player + 24) + 6) < 600)
+            {
+                extra_changed = 1;
+                sf_pickup_added_text(extra_text, 1, 24);
+                player = r_u32(0x80116B9C);
+                body = r_u32(player + 24);
+                if (remove)
+                {
+                    amount = r_s16(body + 6) + 250;
+                    if (amount >= 601)
+                        amount = 600;
+                    w_u16(body + 6, amount);
+                }
+                else
+                    w_u16(body + 6, 600);
+            }
+            else
+            {
+                format = r_u32(0x80116158);
+                arguments[0] = r_u32(0x8010DE80);
+                sf_format_words_bounded_native(extra_text, sizeof(extra_text), format, arguments, 1);
+            }
+            sf_item_message_native(extra_text, 26);
+        }
+        else if (variant == 2)
+        {
+            if (r_s16(row) == -1)
+                sub_800DDC34(1, 0, 0x80012D48, 883);
+            identity = r_s16(row);
+            table = r_u32(0x80115CCC);
+            actor = r_u32(table + 76 * (uint32)identity + 52);
+            identity = r_s16(actor + 2);
+            target = r_s16(table + 76 * (uint32)identity + 48);
+            extra_changed = 1;
+            if (target == -1)
+                sub_800DDC34(1, 0, 0x80012D48, 886);
+            sf_pickup_added_text(extra_text, 1, 25);
+            sub_8004532C(23, 0);
+            if (target != -1)
+            {
+                identity = r_s16(row);
+                sub_80015364(27, 5, identity, target, 0, 0, 0, 0);
+            }
+            sf_timed_text_native(extra_text, 0);
+        }
+        if (item_changed || extra_changed)
+        {
+            if (collect)
+            {
+                identity = r_s16(row);
+                if (identity != -1)
+                    sub_8008CB5C(identity);
+            }
+            any_changed = 1;
+            if (!remove)
+                goto next_item;
+            any_removed = 1;
+        }
+        if (remove)
+            sub_8008BFEC((sint32)index);
+    next_item:
+        row -= 8;
+        --index;
     }
-LABEL_60:
-    if (v34)
+    if (any_removed)
         sub_8008CF34();
-    return v33;
+    return any_changed;
 }
 
 // FUNCTION_MARKER 0x800D7110u 0x800d7110
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 void sub_800D7110(uint32 polygon, uint32 *cursor, uint32 ordering_table, uint32 depth_flags)
 {
-    FUNCTION_MARKER(0x800D7110u, "SCUS_942.40");
-    int v26;
-    uint32 v4 = *cursor;
-    uint32 v5 = ordering_table;
-    unsigned int v7;
-    unsigned int v8;
-    unsigned int v9;
-    int v10;
-    int v11;
-    int v12;
-    int v13;
-    int v14;
-    int v15;
-    int v16;
-    int v17;
-    int v18;
-    int v19;
-    int v20;
-    int v21;
-    int v22;
-    int v23;
-    int v24;
-    int v25;
-    int v27;
-    unsigned int v28;
-    unsigned int v29;
-    unsigned int v30;
-    int v31;
-    unsigned int v32;
-    int v33;
-    unsigned int v34;
-    int v35;
-    unsigned int v36;
-    unsigned int v38;
-    int v42[4];
-    unsigned int v43;
-    uint32 v48;
-
-    memset(v42, 0, sizeof(v42));
-    v43 = 0;
-    v48 = depth_flags - 1u;
-    if ((*SF_DRAFT_PTR(_BYTE, (polygon + 7)) & 8) != 0)
+    uint32 budget, packet, uv[4], xy[4], rgb[4], uv02, uv13, xy02, xy13, rgb02, rgb13;
+    uint32 uv_word0, uv_word1, children[2], child_uv[2][4], child_xy[2][4], child_rgb[2][4];
+    uint32 index, vertex, head, old_head;
+    FUNCTION_MARKER(0x800D7110, "SCUS_942.40");
+    budget = sf_polygon_checked_add(depth_flags, -1, 0x800D715C);
+    if (!(r_u8(polygon + 7) & 8))
+        return;
+    packet = *cursor;
+    w_u8(polygon + 3, 0);
+    uv[0] = r_u16(polygon + 12);
+    uv[1] = r_u16(polygon + 24);
+    uv[2] = r_u16(polygon + 36);
+    uv[3] = r_u16(polygon + 48);
+    uv02 = sf_polygon_midpoint_uv(uv[2], uv[0]);
+    uv13 = sf_polygon_midpoint_uv(uv[1], uv[3]);
+    uv_word0 = r_u32(polygon + 12);
+    uv_word1 = r_u32(polygon + 24);
+    children[0] = packet;
+    children[1] = packet + 52;
+    child_uv[0][0] = (uv_word0 & 0xFFFF0000) | uv[0];
+    child_uv[0][1] = (uv_word1 & 0xFFFF0000) | uv[1];
+    child_uv[0][2] = uv02;
+    child_uv[0][3] = uv13;
+    child_uv[1][0] = (uv_word0 & 0xFFFF0000) | uv02;
+    child_uv[1][1] = (uv_word1 & 0xFFFF0000) | uv13;
+    child_uv[1][2] = uv[2];
+    child_uv[1][3] = uv[3];
+    for (index = 0; index < 2; ++index)
+        for (vertex = 0; vertex < 4; ++vertex)
+            w_u32(children[index] + 12 + 12 * vertex, child_uv[index][vertex]);
+    xy[0] = r_u32(polygon + 8);
+    xy[1] = r_u32(polygon + 20);
+    xy[2] = r_u32(polygon + 32);
+    xy[3] = r_u32(polygon + 44);
+    xy02 = sf_polygon_midpoint_xy(xy[2], xy[0]);
+    xy13 = sf_polygon_midpoint_xy(xy[1], xy[3]);
+    rgb[0] = r_u32(polygon + 4);
+    rgb[1] = r_u32(polygon + 16);
+    rgb[2] = r_u32(polygon + 28);
+    rgb[3] = r_u32(polygon + 40);
+    rgb02 = sf_polygon_midpoint_rgb(rgb[0], rgb[2]);
+    rgb13 = sf_polygon_midpoint_rgb(rgb[1], rgb[3]);
+    child_xy[0][0] = xy[0];
+    child_xy[0][1] = xy[1];
+    child_xy[0][2] = xy02;
+    child_xy[0][3] = xy13;
+    child_xy[1][0] = xy02;
+    child_xy[1][1] = xy13;
+    child_xy[1][2] = xy[2];
+    child_xy[1][3] = xy[3];
+    child_rgb[0][0] = (rgb[0] & 0xF7FFFFFF) | 0x08000000;
+    child_rgb[0][1] = rgb[1];
+    child_rgb[0][2] = rgb02;
+    child_rgb[0][3] = rgb13;
+    child_rgb[1][0] = (rgb02 & 0xF7FFFFFF) | 0x08000000;
+    child_rgb[1][1] = rgb13;
+    child_rgb[1][2] = rgb[2];
+    child_rgb[1][3] = rgb[3];
+    for (index = 0; index < 2; ++index)
     {
-        *SF_DRAFT_PTR(_BYTE, (polygon + 3)) = 0;
-        v7 = *SF_DRAFT_PTR(uint16, (polygon + 24));
-        v8 = *SF_DRAFT_PTR(uint16, (polygon + 36));
-        v9 = *SF_DRAFT_PTR(uint16, (polygon + 48));
-        v10 = ((uint8)*SF_DRAFT_PTR(_WORD, (polygon + 36)) - (((uint8)*SF_DRAFT_PTR(_WORD, (polygon + 36)) - (uint8)*SF_DRAFT_PTR(_WORD, (polygon + 12))) >> 1)) | (((v8 >> 8) - ((int)((v8 >> 8) - HIBYTE(*SF_DRAFT_PTR(uint16, (polygon + 12)))) >> 1)) << 8);
-        v11 = ((uint8)*SF_DRAFT_PTR(_WORD, (polygon + 24)) - (((uint8)*SF_DRAFT_PTR(_WORD, (polygon + 24)) - (uint8)*SF_DRAFT_PTR(_WORD, (polygon + 48))) >> 1)) | (((v7 >> 8) - ((int)((v7 >> 8) - (v9 >> 8)) >> 1)) << 8);
-        v12 = *SF_DRAFT_PTR(_DWORD, (polygon + 12));
-        v13 = *SF_DRAFT_PTR(_DWORD, (polygon + 24));
-        *SF_DRAFT_PTR(_DWORD, (v4 + 12)) = *SF_DRAFT_PTR(uint16, (polygon + 12));
-        *SF_DRAFT_PTR(_DWORD, (v4 + 24)) = v7;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 36)) = v10;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 48)) = v11;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 64)) = v12 & 0xFFFF0000 | v10;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 76)) = v13 & 0xFFFF0000 | v11;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 88)) = v8;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 100)) = v9;
-        v14 = *SF_DRAFT_PTR(_DWORD, (polygon + 8));
-        v15 = *SF_DRAFT_PTR(_DWORD, (polygon + 20));
-        v16 = *SF_DRAFT_PTR(_DWORD, (polygon + 32));
-        v17 = *SF_DRAFT_PTR(_DWORD, (polygon + 44));
-        v18 = (__int16)v16 + (((__int16)v14 - (__int16)v16) >> 1);
-        if (v14 >> 16 != v16 >> 16)
+        for (vertex = 0; vertex < 4; ++vertex)
         {
-            if ((v14 >> 16) - (v16 >> 16) > 0)
-                LOWORD(v18) = v18 + 1;
-            else
-                LOWORD(v18) = v18 - 1;
+            w_u32(packet + 4 + 12 * vertex, child_rgb[index][vertex]);
+            w_u32(packet + 8 + 12 * vertex, child_xy[index][vertex]);
         }
-        v19 = (v16 >> 16) + (((v14 >> 16) - (v16 >> 16)) >> 1);
-        if ((__int16)v14 != (__int16)v16)
-        {
-            if ((__int16)v14 - (__int16)v16 > 0)
-                --v19;
-            else
-                ++v19;
-        }
-        v20 = (uint16)v18 | (v19 << 16);
-        v21 = (__int16)v15 + (((__int16)v17 - (__int16)v15) >> 1);
-        if (v17 >> 16 != v15 >> 16)
-        {
-            if ((v17 >> 16) - (v15 >> 16) > 0)
-                LOWORD(v21) = v21 + 1;
-            else
-                LOWORD(v21) = v21 - 1;
-        }
-        v22 = (v15 >> 16) + (((v17 >> 16) - (v15 >> 16)) >> 1);
-        if ((__int16)v17 != (__int16)v15)
-        {
-            if ((__int16)v17 - (__int16)v15 > 0)
-                --v22;
-            else
-                ++v22;
-        }
-        v23 = (uint16)v21 | (v22 << 16);
-        v24 = *SF_DRAFT_PTR(_DWORD, (polygon + 4));
-        v25 = *SF_DRAFT_PTR(_DWORD, (polygon + 16));
-        v26 = *SF_DRAFT_PTR(_DWORD, (polygon + 28));
-        v27 = *SF_DRAFT_PTR(_DWORD, (polygon + 40));
-        v28 = (((v24 & 0xFF0000) + (v26 & 0xFF0000u)) >> 1) & 0xFF0000 | v24 & 0xFF000000 | (((v24 & 0xFF00) + (v26 & 0xFF00u)) >> 1) & 0xFF00 | (uint8)(((uint8)v24 + (unsigned int)(uint8)v26) >> 1);
-        v29 = (((v25 & 0xFF0000) + (v27 & 0xFF0000u)) >> 1) & 0xFF0000 | v25 & 0xFF000000 | (((v25 & 0xFF00) + (v27 & 0xFF00u)) >> 1) & 0xFF00 | (uint8)(((uint8)v25 + (unsigned int)(uint8)v27) >> 1);
-        v30 = v24 & 0xF7FFFFFF | 0x8000000;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 4)) = v30;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 8)) = v14;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 16)) = v25;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 20)) = v15;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 28)) = v28;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 32)) = v20;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 40)) = v29;
-        *SF_DRAFT_PTR(_DWORD, (v4 + 44)) = v23;
-        v31 = ((*SF_DRAFT_PTR(uint32, 0x1F800010)) & 0xFFFC) + v5;
-        *SF_DRAFT_PTR(_DWORD, v4) = *SF_DRAFT_PTR(_DWORD, v31);
-        *SF_DRAFT_PTR(_BYTE, (v4 + 3)) = 12;
-        *SF_DRAFT_PTR(_DWORD, v31) = v4;
-        *SF_DRAFT_PTR(_BYTE, (v31 + 3)) = 0;
-        v32 = v43;
-        v42[v43 >> 2] = v4;
-        v43 = v32 + 4;
-        if ((v30 & 0x8000000) != 0)
-        {
-            v33 = v4 + 52;
-        }
-        else
-        {
-            *SF_DRAFT_PTR(_BYTE, (v4 + 3)) = 9;
-            v33 = v4 + 40;
-        }
-        v34 = v28 & 0xF7FFFFFF | 0x8000000;
-        *SF_DRAFT_PTR(_DWORD, (v33 + 4)) = v34;
-        *SF_DRAFT_PTR(_DWORD, (v33 + 8)) = v20;
-        *SF_DRAFT_PTR(_DWORD, (v33 + 16)) = v29;
-        *SF_DRAFT_PTR(_DWORD, (v33 + 20)) = v23;
-        *SF_DRAFT_PTR(_DWORD, (v33 + 28)) = v26;
-        *SF_DRAFT_PTR(_DWORD, (v33 + 32)) = v16;
-        *SF_DRAFT_PTR(_DWORD, (v33 + 40)) = v27;
-        *SF_DRAFT_PTR(_DWORD, (v33 + 44)) = v17;
-        v35 = ((*SF_DRAFT_PTR(uint32, 0x1F800014)) & 0xFFFC) + v5;
-        *SF_DRAFT_PTR(_DWORD, v33) = *SF_DRAFT_PTR(_DWORD, v35);
-        *SF_DRAFT_PTR(_BYTE, (v33 + 3)) = 12;
-        *SF_DRAFT_PTR(_DWORD, v35) = v33;
-        *SF_DRAFT_PTR(_BYTE, (v35 + 3)) = 0;
-        v36 = v43;
-        v42[v43 >> 2] = v33;
-        v43 = v36 + 4;
-        if ((v34 & 0x8000000) == 0)
-            *SF_DRAFT_PTR(_BYTE, (v33 + 3)) = 9;
-        *cursor = v33 + ((v34 & 0x08000000u) != 0u ? 52u : 40u);
-        v38 = v43 >> 2;
-        if ((uint8)v48)
-        {
-            uint32 child;
-            for (child = 0; child < v38; ++child)
-                sub_800D7110((uint32)v42[child], cursor, ordering_table, v48);
-        }
+        head = ordering_table + (r_u32(0x1F800010 + 4 * index) & 0xFFFC);
+        old_head = r_u32(head);
+        w_u32(packet, old_head);
+        w_u8(packet + 3, 12);
+        w_u32(head, packet);
+        w_u8(head + 3, 0);
+        packet += 52;
     }
+    *cursor = packet;
+    if (budget & 0xFF)
+        for (index = 0; index < 2; ++index)
+            sub_800D7110(children[index], cursor, ordering_table, budget);
+}
+
+static uint32 sf_motion_step_48f3c(uint32 value)
+{
+    if ((sint32)value < 0)
+        return 0u - (uint32)((sint32)(0u - value) >> 12u);
+    return value >> 12u;
+}
+
+static uint32 sf_motion_angle_48f3c(uint32 value)
+{
+    if ((sint32)value > 2048)
+        return value - 4096u;
+    if ((sint32)value < -2048)
+        return value + 4096u;
+    return value;
 }
 
 // FUNCTION_MARKER 0x80048F3Cu 0x80048f3c
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 sint32 sub_80048F3C(sint32 a1, sint8 a2, sint8 a3)
 {
     FUNCTION_MARKER(0x80048F3Cu, "SCUS_942.40");
-    int v28;
-    int v26;
-    _DWORD *v4;
-    int v6;
-    int v7;
-    int v8;
-    int v9;
-    int v10;
-    int v11;
-    int v12;
-    int v13;
-    int v14;
-    int v15;
-    int v16;
-    int v17;
-    int v18;
-    int v19;
-    int v20;
-    int v21;
-    int result;
-    int v23;
-    int v24;
-    int v25;
-    int v27;
-    int v29;
-    int v30;
-    int v31;
-    int v32;
-    int v33;
-    int v34;
-    int v35;
-    int v36;
-    int v37;
-    int v38;
-    int v39;
-    int v40;
-    int v41;
-    int v42;
-    int v43;
-    int v44;
-    int v45;
-    int v46;
-    int v47;
-    int v48;
-    int v49;
-    int v50;
-    int v51;
-    int v52;
-    int v53;
-    int v54;
-    int v55;
-    int v56;
-    int v57;
-    int v58;
-    sint32 pose[4];
-    int v63;
-    int v64;
-    int v65;
-    int v66;
+    uint32 entity = (uint32)a1;
+    uint32 body = r_u32(entity + 12u);
+    uint32 reset[4];
+    uint32 pose[4];
+    uint32 delta[4];
+    uint32 index;
+    uint32 model;
 
-    v4 = SF_DRAFT_PTR(_DWORD, r_u32(((uint32)a1 + 12u)));
-    v63 = (*SF_DRAFT_PTR(uint32, 0x80011F30u));
-    v64 = (*SF_DRAFT_PTR(uint32, 0x80011F34u));
-    v65 = (*SF_DRAFT_PTR(uint32, 0x80011F38u));
-    v66 = (*SF_DRAFT_PTR(uint32, 0x80011F3Cu));
-    if (!a2)
-        goto LABEL_20;
-    v6 = v4[17];
-    v7 = v4[18];
-    v8 = v4[19];
-    pose[0] = v4[16];
-    pose[1] = v6;
-    pose[2] = v7;
-    pose[3] = v8;
-    v48 = v4[20];
-    v52 = v4[21];
-    v55 = v4[22];
-    v57 = v4[23];
-    v4[4] = v48;
-    v4[5] = v52;
-    v4[6] = v55;
-    v4[7] = v57;
-    v9 = v48;
-    if (v48)
-        goto LABEL_6;
-    if (v52 || v55)
+    for (index = 0u; index < 4u; ++index)
+        reset[index] = r_u32(0x80011F30u + index * 4u);
+    if ((uint8)a2)
     {
-        v9 = 0;
-    LABEL_6:
-        v10 = v9 >> 12;
-        if (v9 < 0)
-            v10 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v9) >> 12));
-        v49 = v10;
-        if (v52 < 0)
-            v11 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v52) >> 12));
-        else
-            v11 = v52 >> 12;
-        if (v55 < 0)
-            v12 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v55) >> 12));
-        else
-            v12 = v55 >> 12;
-        pose[0] = (sint32)((uint32)pose[0] + (uint32)v49);
-        pose[1] = (sint32)((uint32)pose[1] + (uint32)v11);
-        pose[2] = (sint32)((uint32)pose[2] + (uint32)v12);
-        v13 = pose[1];
-        v14 = pose[2];
-        v15 = pose[3];
-        v4[16] = pose[0];
-        v4[17] = v13;
-        v4[18] = v14;
-        v4[19] = v15;
+        for (index = 0u; index < 4u; ++index)
+            pose[index] = r_u32(body + 64u + index * 4u);
+        for (index = 0u; index < 4u; ++index)
+            delta[index] = r_u32(body + 80u + index * 4u);
+        for (index = 0u; index < 4u; ++index)
+            w_u32(body + 16u + index * 4u, delta[index]);
+        if (delta[0] || delta[1] || delta[2])
+        {
+            for (index = 0u; index < 3u; ++index)
+                pose[index] += sf_motion_step_48f3c(delta[index]);
+            for (index = 0u; index < 4u; ++index)
+                w_u32(body + 64u + index * 4u, pose[index]);
+        }
+        if (pose[0] != r_u32(body) || pose[1] != r_u32(body + 4u) || pose[2] != r_u32(body + 8u))
+        {
+            model = r_u32(entity + 8u);
+            model = r_u32(model + 12u);
+            sf_model_set_position_native(model, 0u, pose);
+            for (index = 0u; index < 4u; ++index)
+                w_u32(body + index * 4u, pose[index]);
+        }
+        for (index = 0u; index < 4u; ++index)
+            w_u32(body + 80u + index * 4u, reset[index]);
     }
-    if (pose[0] != *v4 || pose[1] != v4[1] || pose[2] != v4[2])
+    if (!(uint8)a3)
+        return 1;
+
+    for (index = 0u; index < 4u; ++index)
+        pose[index] = r_u32(body + 192u + index * 4u);
+    for (index = 0u; index < 4u; ++index)
+        delta[index] = r_u32(body + 208u + index * 4u);
+    for (index = 0u; index < 4u; ++index)
+        w_u32(body + 144u + index * 4u, delta[index]);
+    if (delta[0] || delta[1] || delta[2])
     {
-        sub_800DC8AC(*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, ((uint32)a1 + 8u)) + 12)), 0, sf_draft_guest_address(&pose[0]));
-        v16 = pose[1];
-        v17 = pose[2];
-        v18 = pose[3];
-        *v4 = pose[0];
-        v4[1] = v16;
-        v4[2] = v17;
-        v4[3] = v18;
+        for (index = 0u; index < 3u; ++index)
+            pose[index] = sf_motion_angle_48f3c(pose[index] + sf_motion_step_48f3c(delta[index]));
+        for (index = 0u; index < 4u; ++index)
+            w_u32(body + 192u + index * 4u, pose[index]);
     }
-    v19 = v64;
-    v20 = v65;
-    v21 = v66;
-    v4[20] = v63;
-    v4[21] = v19;
-    v4[22] = v20;
-    v4[23] = v21;
-LABEL_20:
-    result = 1;
-    if (!a3)
-        return result;
-    v23 = v4[49];
-    v24 = v4[50];
-    v25 = v4[51];
-    pose[0] = v4[48];
-    pose[1] = v23;
-    pose[2] = v24;
-    pose[3] = v25;
-    v50 = v4[52];
-    v53 = v4[53];
-    v56 = v4[54];
-    v58 = v4[55];
-    v4[36] = v50;
-    v4[37] = v53;
-    v4[38] = v56;
-    v4[39] = v58;
-    v26 = v50;
-    if (!v50)
+    for (index = 0u; index < 4u; ++index)
+        pose[index] = r_u32(body + 192u + index * 4u);
+    if (pose[0] != r_u32(body + 128u) || pose[1] != r_u32(body + 132u) || pose[2] != r_u32(body + 136u))
     {
-        if (!v53 && !v56)
-            goto LABEL_46;
-        v26 = 0;
+        model = r_u32(entity + 8u);
+        model = r_u32(model + 12u);
+        sf_model_set_angles_native(model, 0u, pose);
+        for (index = 0u; index < 4u; ++index)
+            w_u32(body + 128u + index * 4u, pose[index]);
     }
-    v27 = v26 >> 12;
-    if (v26 < 0)
-        v27 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v26) >> 12));
-    v51 = v27;
-    if (v53 < 0)
-        v28 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v53) >> 12));
-    else
-        v28 = v53 >> 12;
-    v54 = v28;
-    if (v56 < 0)
-        v29 = (sint32)(0u - (uint32)((sint32)(0u - (uint32)v56) >> 12));
-    else
-        v29 = v56 >> 12;
-    v30 = (sint32)((uint32)pose[0] + (uint32)v51);
-    pose[0] = (sint32)((uint32)pose[0] + (uint32)v51);
-    if (pose[0] < 2049)
-    {
-        v31 = (sint32)((uint32)v30 + 4096u);
-        if (v30 >= -2048)
-            goto LABEL_37;
-    }
-    else
-    {
-        v31 = (sint32)((uint32)v30 - 4096u);
-    }
-    pose[0] = v31;
-LABEL_37:
-    v32 = (sint32)((uint32)pose[1] + (uint32)v54);
-    pose[1] = (sint32)((uint32)pose[1] + (uint32)v54);
-    if (pose[1] < 2049)
-    {
-        v33 = (sint32)((uint32)v32 + 4096u);
-        if (v32 >= -2048)
-            goto LABEL_41;
-    }
-    else
-    {
-        v33 = (sint32)((uint32)v32 - 4096u);
-    }
-    pose[1] = v33;
-LABEL_41:
-    v34 = (sint32)((uint32)pose[2] + (uint32)v29);
-    pose[2] = (sint32)((uint32)pose[2] + (uint32)v29);
-    if (pose[2] >= 2049)
-    {
-        v35 = (sint32)((uint32)v34 - 4096u);
-    LABEL_44:
-        pose[2] = v35;
-        goto LABEL_45;
-    }
-    v35 = (sint32)((uint32)v34 + 4096u);
-    if (v34 < -2048)
-        goto LABEL_44;
-LABEL_45:
-    v36 = pose[1];
-    v37 = pose[2];
-    v38 = pose[3];
-    v4[48] = pose[0];
-    v4[49] = v36;
-    v4[50] = v37;
-    v4[51] = v38;
-LABEL_46:
-    v39 = v4[49];
-    v40 = v4[50];
-    v41 = v4[51];
-    pose[0] = v4[48];
-    pose[1] = v39;
-    pose[2] = v40;
-    pose[3] = v41;
-    if (pose[0] != v4[32] || pose[1] != v4[33] || pose[2] != v4[34])
-    {
-        sub_800DBFD4(*SF_DRAFT_PTR(_DWORD, (*SF_DRAFT_PTR(_DWORD, ((uint32)a1 + 8u)) + 12)), 0, sf_draft_guest_address(&pose[0]));
-        v42 = pose[1];
-        v43 = pose[2];
-        v44 = pose[3];
-        v4[32] = pose[0];
-        v4[33] = v42;
-        v4[34] = v43;
-        v4[35] = v44;
-    }
-    v45 = v64;
-    v46 = v65;
-    v47 = v66;
-    v4[52] = v63;
-    v4[53] = v45;
-    v4[54] = v46;
-    v4[55] = v47;
+    for (index = 0u; index < 4u; ++index)
+        w_u32(body + 208u + index * 4u, reset[index]);
     return 1;
 }
 
-// FUNCTION_MARKER 0x800405F4u 0x800405f4
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_800405F4(unsigned __int8 a1, sint32 a2)
+sint32 sub_800405F4(uint8 active, sint32 direction)
 {
-    FUNCTION_MARKER(0x800405F4u, "SCUS_942.40");
-    int v26;
-    int v2 = SF_DRAFT_GP;
-    int v5;
-    int v6;
-    int v7 = SF_DRAFT_GP;
-    int v8;
-    int result;
-    int v10 = SF_DRAFT_GP;
-    int v11 = SF_DRAFT_GP;
-    int v12;
-    int v13;
-    bool v14;
-    int v15;
-    int v16 = SF_DRAFT_GP;
-    int v17;
-    int v18 = SF_DRAFT_GP;
-    int v19 = SF_DRAFT_GP;
-    int v20 = SF_DRAFT_GP;
-    int v21;
-    int v22 = SF_DRAFT_GP;
-    int v23 = SF_DRAFT_GP;
-    __int16 v24;
-    int v25;
-    int v27;
-    __int16 *v28;
-    int v29;
-    __int16 *v30;
-    __int16 v31;
-    int i;
-    int v33;
-    int v34;
-    int v35 = SF_DRAFT_GP;
-    int v36 = SF_DRAFT_GP;
-    int v37 = SF_DRAFT_GP;
-    int v38 = SF_DRAFT_GP;
-    int v39 = SF_DRAFT_GP;
-    int v40;
-    int v41;
-    int v42 = SF_DRAFT_GP;
-    int v43 = SF_DRAFT_GP;
-
-    if (a1)
+    sint32 phase, saved_mode, result, step, offset, pending, entity, owner;
+    uint32 selected, group, handle, index;
+    uint8 first_flags, second_flags;
+    FUNCTION_MARKER(0x800405F4, "SCUS_942.40");
+    if (active)
     {
-        if (*SF_DRAFT_PTR(_DWORD, (v2 + 744)) == -5)
-        {
-            v5 = sub_8003545C(6);
-            *SF_DRAFT_PTR(_DWORD, (v2 + 784)) = v5;
-        }
+        if (r_s32(0x80115F50) == -5)
+            w_u32(0x80115F78, (uint32)sub_8003545C(6));
         else if (sub_800354D8() != 6)
         {
-            v6 = sub_800354D8();
-            *SF_DRAFT_PTR(_DWORD, (v7 + 784)) = v6;
+            result = sub_800354D8();
+            w_u32(0x80115F78, (uint32)result);
             sub_8003545C(6);
         }
     }
-    v8 = a1;
-    if (*SF_DRAFT_PTR(_DWORD, (v2 + 724)) != 1 || (v8 = a1, *SF_DRAFT_PTR(_DWORD, (v2 + 3356)) != 1))
+    if (r_u32(0x80115F3C) != 1 || r_u32(0x80116984) != 1)
     {
-        if (!v8)
+        phase = r_s32(0x80115F50);
+        if (active)
         {
-            result = *SF_DRAFT_PTR(_DWORD, (v2 + 744)) < -4;
-            if (*SF_DRAFT_PTR(int, (v2 + 744)) < -4)
+            result = (sint32)((uint32)phase + 1);
+            if (phase >= 0)
                 return result;
-            sub_80045E24((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)), 27, 0);
-            *SF_DRAFT_PTR(_DWORD, (v10 + 2592)) = (*SF_DRAFT_PTR(uint32, 0x80115FB8u));
-            sub_8003FDD0();
-            v12 = *SF_DRAFT_PTR(_DWORD, (v11 + 784));
-            *SF_DRAFT_PTR(_DWORD, (v11 + 744)) = -5;
-            result = 6;
-            goto LABEL_48;
+            goto store_phase;
         }
-        v13 = *SF_DRAFT_PTR(_DWORD, (v2 + 744));
-        v14 = v13 >= 0;
-        result = v13 + 1;
-        if (v14)
-            return result;
-    LABEL_40:
-        *SF_DRAFT_PTR(_DWORD, (v2 + 744)) = result;
-        return result;
+        if (phase < -4)
+            return 1;
+        sub_80045E24(r_s32(0x80116B9C), 27, 0);
+        selected = r_u32(0x80115FB8);
+        w_u32(0x80116688, selected);
+        sub_8003FDD0();
+        saved_mode = r_s32(0x80115F78);
+        w_u32(0x80115F50, (uint32)-5);
+        goto restore_mode;
     }
-    if (a2 && !*SF_DRAFT_PTR(_BYTE, (v2 + 780)))
+    if (direction && !r_u8(0x80115F74))
     {
-        if (*SF_DRAFT_PTR(int, (v2 + 744)) < 0)
-        {
-        LABEL_37:
-            i = a1;
-            goto LABEL_38;
-        }
-        *SF_DRAFT_PTR(_BYTE, (v2 + 780)) = 1;
+        if (r_s32(0x80115F50) < 0)
+            goto advance;
+        w_u8(0x80115F74, 1);
     }
-    v15 = *SF_DRAFT_PTR(_DWORD, (v2 + 744));
-    if (v15 < 0)
-        goto LABEL_37;
-    if (!a1)
+    phase = r_s32(0x80115F50);
+    if (phase < 0)
+        goto advance;
+    if (!active)
     {
-        i = 0;
-        if (v15 <= 0)
-            goto LABEL_38;
-        v34 = (uint8)SF_DRAFT_PTR(uint8, 0x8010C3ACu)[32 * (*SF_DRAFT_PTR(uint32, 0x80115FB8u)) - 32];
+        if (phase <= 0)
+            goto advance;
+        selected = r_u32(0x80115FB8);
+        group = r_u8(0x8010C38C + (selected << 5));
         sub_800404D0();
-        sub_800C7BF8(*SF_DRAFT_PTR(_DWORD, (v35 + 3376)), (*SF_DRAFT_PTR(uint32, 0x8011C878u)));
-        sub_800C7BF8(*SF_DRAFT_PTR(_DWORD, (v36 + 3376)), (*SF_DRAFT_PTR(uint32, 0x8011C89Cu)));
-        sub_800C7BF8(*SF_DRAFT_PTR(_DWORD, (v37 + 3376)), (*SF_DRAFT_PTR(uint32, 0x8011C8C0u)));
-        sub_800C7BF8(*SF_DRAFT_PTR(_DWORD, (v38 + 3376)), (*SF_DRAFT_PTR(uint32, 0x8011C8D8u)));
-        sub_80039920(*SF_DRAFT_PTR(_DWORD, (v39 + 3376)), (int)SF_DRAFT_PTR(uint32, 0x8011B38Cu)[3 * v34]);
-        goto LABEL_37;
+        sub_800C7BF8(r_s32(0x80116998), 0x8011C878);
+        sub_800C7BF8(r_s32(0x80116998), 0x8011C89C);
+        sub_800C7BF8(r_s32(0x80116998), 0x8011C8C0);
+        sub_800C7BF8(r_s32(0x80116998), 0x8011C8D8);
+        sub_80039920(r_u32(0x80116998), 0x8011B38C + 12 * group);
+        goto advance;
     }
-    if (!v15)
+    if (!phase)
     {
-        sub_800C8148((*SF_DRAFT_PTR(uint32, 0x8011C8C0u)), 8421504, -5963976, -6029112);
-        sub_800C8148((*SF_DRAFT_PTR(uint32, 0x8011C8D8u)), 8421504, -4391112, -4456248);
-        sub_800C7CEC(0x8011C878u, 5255208, -5832904, -5898040, (sint32)0xFFBBFF38u, (sint32)0xFFBB00C8u);
-        sub_800C7CEC(0x8011C89Cu, 5255208, -6029361, -6094799, (sint32)0xFFBEFFCFu, (sint32)0xFFBE0031u);
-        v17 = *SF_DRAFT_PTR(_DWORD, (v16 + 3376));
-        (*SF_DRAFT_PTR(uint8, 0x8011C887u)) |= 2u;
-        (*SF_DRAFT_PTR(uint8, 0x8011C8ABu)) |= 2u;
-        sub_800C7BB0(v17, (*SF_DRAFT_PTR(uint32, 0x8011C878u)));
-        sub_800C7BB0(*SF_DRAFT_PTR(_DWORD, (v18 + 3376)), (*SF_DRAFT_PTR(uint32, 0x8011C89Cu)));
-        sub_800C7BB0(*SF_DRAFT_PTR(_DWORD, (v19 + 3376)), (*SF_DRAFT_PTR(uint32, 0x8011C8C0u)));
-        sub_800C7BB0(*SF_DRAFT_PTR(_DWORD, (v20 + 3376)), (*SF_DRAFT_PTR(uint32, 0x8011C8D8u)));
-        v21 = (*SF_DRAFT_PTR(uint32, 0x80115FB8u));
-        sub_800399AC(*SF_DRAFT_PTR(_DWORD, (v22 + 3376)), (int)SF_DRAFT_PTR(uint32, 0x8011B38Cu)[3 * (uint8)SF_DRAFT_PTR(uint8, 0x8010C38Cu)[32 * (*SF_DRAFT_PTR(uint32, 0x80115FB8u))]]);
-        sub_80040328(v21);
-        v24 = sub_80086EA0(*SF_DRAFT_PTR(uint16, (v23 + 696)), (*SF_DRAFT_PTR(uint8, 0x80115F7Cu)));
-        *SF_DRAFT_PTR(_WORD, (v2 + 696)) = v24;
+        sub_800C8148(0x8011C8C0, 0x808080, (sint32)0xFFA4FF38, (sint32)0xFFA400C8);
+        sub_800C8148(0x8011C8D8, 0x808080, (sint32)0xFFBCFF38, (sint32)0xFFBC00C8);
+        sub_800C7CEC(0x8011C878, 0x503028, (sint32)0xFFA6FF38, (sint32)0xFFA600C8, (sint32)0xFFBBFF38, (sint32)0xFFBB00C8);
+        sub_800C7CEC(0x8011C89C, 0x503028, (sint32)0xFFA3FFCF, (sint32)0xFFA30031, (sint32)0xFFBEFFCF, (sint32)0xFFBE0031);
+        owner = r_s32(0x80116998);
+        first_flags = r_u8(0x8011C887);
+        second_flags = r_u8(0x8011C8AB);
+        w_u8(0x8011C887, first_flags | 2);
+        w_u8(0x8011C8AB, second_flags | 2);
+        sub_800C7BB0(owner, 0x8011C878);
+        sub_800C7BB0(r_s32(0x80116998), 0x8011C89C);
+        sub_800C7BB0(r_s32(0x80116998), 0x8011C8C0);
+        sub_800C7BB0(r_s32(0x80116998), 0x8011C8D8);
+        selected = r_u32(0x80115FB8);
+        group = r_u8(0x8010C38C + (selected << 5));
+        sub_800399AC(r_u32(0x80116998), 0x8011B38C + 12 * group);
+        sub_80040328(selected);
+        handle = r_u16(0x80115F20);
+        handle = sub_80086EA0(handle, 0x80115F7C);
+        w_u16(0x80115F20, (uint16)handle);
     }
-    v25 = (uint16)(*SF_DRAFT_PTR(uint16, 0x8011C914u)) << 16;
-    if ((*SF_DRAFT_PTR(uint16, 0x8011C914u)))
+    offset = (sint16)r_u16(0x8011C914);
+    if (offset)
     {
-        v26 = v25 >> 17;
-        if ((unsigned int)((*SF_DRAFT_PTR(uint16, 0x8011C914u)) + 32) >= 0x41)
-            v26 = v25 >> 18;
-        v27 = 0;
-        if (!v26)
+        step = offset >> 1;
+        if ((uint32)(offset + 32) >= 65)
+            step = offset >> 2;
+        if (!step)
+            step = r_s16(0x8011C914) > 0 ? 1 : -1;
+        for (index = 0; index < 7; ++index)
         {
-            LOWORD(v26) = -1;
-            if ((*SF_DRAFT_PTR(uint16, 0x8011C914u)) > 0)
-            {
-                LOWORD(v26) = 1;
-                v27 = 0;
-            }
-        }
-        v28 = SF_DRAFT_PTR(__int16, 0x8011C8F0u);
-        v29 = 0;
-        v30 = SF_DRAFT_PTR(__int16, 0x8011C8F0u);
-        do
-        {
-            v28 += 6;
-            v31 = SF_DRAFT_PTR(uint16, 0x8011C8F0u)[v29];
-            v29 += 6;
-            ++v27;
-            sub_800398A8(sf_draft_guest_address(v30), v31 - v26, -80);
-            v30 = v28;
-        } while (v27 < 7);
-    }
-    i = a1;
-    if (a2)
-    {
-        v33 = a2;
-        sub_80040548((*SF_DRAFT_PTR(uint32, 0x80115FB8u)), a2);
-        if (a2 > 0)
-        {
-            do
-            {
-                --v33;
-                sub_80045E24((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)), 27, 1);
-            } while (v33 > 0);
-        }
-        for (i = a1; v33 < 0; i = a1)
-        {
-            ++v33;
-            sub_80045E24((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)), 28, 1);
+            group = 0x8011C8F0 + 12 * index;
+            offset = r_s16(group);
+            sub_800398A8(group, (sint16)((uint32)offset - (uint32)step), -80);
         }
     }
-LABEL_38:
-    if (i)
+    if (direction)
     {
-        result = *SF_DRAFT_PTR(_DWORD, (v2 + 744)) + 1;
-        goto LABEL_40;
+        selected = r_u32(0x80115FB8);
+        sub_80040548(selected, direction);
+        pending = direction;
+        while (pending > 0)
+        {
+            entity = r_s32(0x80116B9C);
+            --pending;
+            sub_80045E24(entity, 27, 1);
+        }
+        while (pending < 0)
+        {
+            entity = r_s32(0x80116B9C);
+            ++pending;
+            sub_80045E24(entity, 28, 1);
+        }
     }
-    v40 = *SF_DRAFT_PTR(_DWORD, (v2 + 744));
-    result = v40 < 2;
-    if (v40 < -4)
+advance:
+    if (active)
+    {
+        result = (sint32)(r_u32(0x80115F50) + 1);
+    store_phase:
+        w_u32(0x80115F50, (uint32)result);
         return result;
-    if (v40 >= 2)
-    {
-        if (!*SF_DRAFT_PTR(_BYTE, (v2 + 780)))
-            goto LABEL_47;
-    LABEL_46:
-        sub_800463D0((*SF_DRAFT_PTR(uint32, 0x80115FB8u)));
-        sub_80028F3C((*SF_DRAFT_PTR(uint32, 0x80116AB0u)), 37);
-        goto LABEL_47;
     }
-    if (*SF_DRAFT_PTR(_BYTE, (v2 + 780)))
-        goto LABEL_46;
-    sub_80045E24((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)), 27, 0);
-LABEL_47:
-    v41 = (*SF_DRAFT_PTR(uint32, 0x80115FB8u));
-    *SF_DRAFT_PTR(_DWORD, (v2 + 744)) = -5;
-    *SF_DRAFT_PTR(_BYTE, (v2 + 780)) = 0;
-    *SF_DRAFT_PTR(_DWORD, (v2 + 2592)) = v41;
+    phase = r_s32(0x80115F50);
+    if (phase < -4)
+        return 1;
+    if (r_u8(0x80115F74))
+    {
+        sub_800463D0(r_s32(0x80115FB8));
+        sub_80028F3C(r_s32(0x80116AB0), 37);
+    }
+    else if (phase < 2)
+        sub_80045E24(r_s32(0x80116B9C), 27, 0);
+    selected = r_u32(0x80115FB8);
+    w_u32(0x80115F50, (uint32)-5);
+    w_u8(0x80115F74, 0);
+    w_u32(0x80116688, selected);
     sub_8003FDD0();
-    v12 = *SF_DRAFT_PTR(_DWORD, (v42 + 784));
-    result = 6;
-LABEL_48:
-    if (v12 != 6)
-    {
-        result = sub_8003545C(v12);
-        *SF_DRAFT_PTR(_DWORD, (v43 + 784)) = result;
-    }
+    saved_mode = r_s32(0x80115F78);
+restore_mode:
+    if (saved_mode == 6)
+        return 6;
+    result = sub_8003545C(saved_mode);
+    w_u32(0x80115F78, (uint32)result);
     return result;
 }

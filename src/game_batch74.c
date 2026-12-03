@@ -23,20 +23,19 @@ static sint32 sf_3C0B0_scale(sint32 value)
     return product >> 12;
 }
 
-void sub_8003C0B0(sint32 index, uint32 position)
+static void sf_marker_shape_values(sint32 index, uint32 position, const VECTOR *native_position)
 {
-    FUNCTION_MARKER(0x8003C0B0u, "SCUS_942.40");
     sint32 ticks = r_s32(0x8010C368u);
     sint32 horizontal, vertical;
-    sint32 x = SF_DRAFT_PTR(sint32, position)[0];
-    sint32 y = SF_DRAFT_PTR(sint32, position)[1];
+    sint32 x = (native_position ? native_position->vx : r_s32(position));
+    sint32 y = (native_position ? native_position->vy : r_s32(position + 4u));
     sint16 endpoints[2][2];
     sint16 selected[2];
     sint32 count = 4;
     uint32 offset36 = (uint32)index * 36u;
     uint32 offset48 = (uint32)index * 48u;
     sint32 angle;
-    int q;
+    sint32 q;
 
     if (ticks >= 12)
     {
@@ -46,10 +45,8 @@ void sub_8003C0B0(sint32 index, uint32 position)
     else
     {
         sint32 product = (sint32)(((uint32)ticks * 5u) << 2);
-        long long multiplied = (long long)product * 0x2AAAAAABLL;
-        sint32 high = (sint32)((unsigned long long)multiplied >> 32);
         horizontal = (sint32)((uint32)ticks << 1);
-        vertical = (sint32)((uint32)(high >> 1) - (uint32)(product >> 31));
+        vertical = product / 12;
     }
     if (x > horizontal)
         x = horizontal;
@@ -63,7 +60,7 @@ void sub_8003C0B0(sint32 index, uint32 position)
     if (r_s16(r_u32(r_u32(0x80116B9Cu) + 20u)) == r_s16(0x8011BA00u + ((uint32)index << 1)) && r_u8(0x80116B7Cu) != 0)
         count = 8;
 
-    /* Original eight-entry table at 80011CD8 selects these stores */
+    /* original eight-entry table at 80011CD8 selects these stores */
     for (q = 0; q < count; ++q)
     {
         sint32 radius = q < 4 ? 1 : 2;
@@ -102,13 +99,13 @@ void sub_8003C0B0(sint32 index, uint32 position)
 
     if (r_s32(0x8011BB2Cu + ((uint32)index << 2)) < 0xE66)
         return;
-    angle = sub_800EC124(y, x);
+    angle = ratan2(y, x);
     w_u32(0x8011BA1Cu + offset48, 0x0050FF67u);
     for (q = 0; q < 2; ++q)
     {
         sint32 adjusted = (sint32)((uint32)angle + (q == 0 ? 170u : 0u - 170u));
-        sint32 sine = sub_800EA3A4(adjusted);
-        sint32 cosine = sub_800EA474(adjusted);
+        sint32 sine = rsin(adjusted);
+        sint32 cosine = rcos(adjusted);
         if (sine == 0)
         {
             endpoints[q][1] = 0;
@@ -123,7 +120,7 @@ void sub_8003C0B0(sint32 index, uint32 position)
         {
             sint32 quotient_x = 98304 / cosine;
             sint32 quotient_y = 81920 / sine;
-            /* Both divisors are nonzero and fixed positive numerators cannot overflow */
+            /* both divisors are nonzero and fixed positive numerators cannot overflow */
             if (sf_3C0B0_abs(quotient_x) < sf_3C0B0_abs(quotient_y))
             {
                 endpoints[q][1] = (sint16)sf_3C0B0_scale(sine);
@@ -149,4 +146,15 @@ void sub_8003C0B0(sint32 index, uint32 position)
     w_u32(0x8011BA24u + offset48, sf_3C0B0_pack(endpoints[0][0], endpoints[0][1]));
     w_u32(0x8011BA2Cu + offset48, sf_3C0B0_pack(endpoints[1][0], endpoints[1][1]));
     w_u32(0x8011BA34u + offset48, sf_3C0B0_pack(selected[0], selected[1]));
+}
+
+void sub_8003C0B0(sint32 index, uint32 position)
+{
+    FUNCTION_MARKER(0x8003C0B0u, "SCUS_942.40");
+    sf_marker_shape_values(index, position, NULL);
+}
+
+void sf_marker_shape_native(sint32 index, const VECTOR *position)
+{
+    sf_marker_shape_values(index, 0, position);
 }

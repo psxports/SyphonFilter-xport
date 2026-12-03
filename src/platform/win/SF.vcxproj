@@ -31,6 +31,9 @@
     <WholeProgramOptimization>true</WholeProgramOptimization>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+    <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.props" />
+  </ImportGroup>
   <PropertyGroup>
     <OutDir>$(ProjectDir)..\..\..\bin\</OutDir>
     <IntDir>$(ProjectDir)..\..\..\_build\x86\$(Configuration)\</IntDir>
@@ -51,7 +54,7 @@
       <TreatWarningAsError>true</TreatWarningAsError>
       <DisableSpecificWarnings>4100;%(DisableSpecificWarnings)</DisableSpecificWarnings>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>MDEC_CUSTOM=1;_CRT_SECURE_NO_WARNINGS;FULL_NAME="Syphon Filter";WND_TITLE="Syphon Filter (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>MDEC_CUSTOM=1;XPORT_GPU_DISP_ENV_PSYQ43=1;_CRT_SECURE_NO_WARNINGS;FULL_NAME="Syphon Filter";WND_TITLE="Syphon Filter (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ProjectDir)..\..;$(ProjectDir)..\..\..\..\xport\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <CompileAs>CompileAsC</CompileAs>
       <Optimization>Disabled</Optimization>
@@ -74,7 +77,7 @@
       <TreatWarningAsError>true</TreatWarningAsError>
       <DisableSpecificWarnings>4100;%(DisableSpecificWarnings)</DisableSpecificWarnings>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>MDEC_CUSTOM=1;_CRT_SECURE_NO_WARNINGS;FULL_NAME="Syphon Filter";WND_TITLE="Syphon Filter (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>MDEC_CUSTOM=1;XPORT_GPU_DISP_ENV_PSYQ43=1;_CRT_SECURE_NO_WARNINGS;FULL_NAME="Syphon Filter";WND_TITLE="Syphon Filter (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ProjectDir)..\..;$(ProjectDir)..\..\..\..\xport\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <CompileAs>CompileAsC</CompileAs>
       <Optimization>MaxSpeed</Optimization>
@@ -100,6 +103,7 @@
     <ClCompile Include="..\..\..\..\xport\src\psx_gpu.c" />
     <ClCompile Include="..\..\..\..\xport\src\psx_spu.c" />
     <ClCompile Include="..\..\..\..\xport\src\psx_seq.c" />
+    <ClCompile Include="..\..\..\..\xport\src\psx_ss.c" />
     <ClCompile Include="..\..\..\..\xport\src\xport_trace.c" />
     <ClCompile Include="..\..\..\..\xport\src\platform\win\main.c">
       <PreprocessorDefinitions>SHORT_NAME="SF";%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -221,7 +225,15 @@
   <ItemGroup Label="XportTemplateSync">
     <ClCompile Include="..\..\..\..\xport\src\vid_ogl.c" />
   </ItemGroup>
+  <ItemGroup>
+    <MASM Include="..\..\..\..\xport\src\platform\win\xcrt_x86.asm">
+      <ExcludedFromBuild Condition="'$(XcrtEnabled)'!='true'">true</ExcludedFromBuild>
+    </MASM>
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+    <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.targets" />
+  </ImportGroup>
   <ItemGroup>
     <ClCompile Include="..\..\game_native_untranslated.c" />
   </ItemGroup>
@@ -295,6 +307,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\game_native_files.c" />
+    <ClCompile Include="..\..\game_native_movie.c" />
+    <ClCompile Include="..\..\game_native_events.c" />
+    <ClCompile Include="..\..\..\..\xport\src\xport_fmv.c" />
     <ClCompile Include="..\..\..\..\xport\src\psx_xa.c" />
     <ClCompile Include="..\..\..\..\xport\src\psx_stream.c" />
     <ClCompile Include="..\..\..\..\xport\src\psx_press.c" />
@@ -345,32 +360,14 @@
     <ClCompile Include="..\..\game_batch74.c" />
     <ClCompile Include="..\..\game_batch75.c" />
     <ClCompile Include="..\..\game_batch76.c" />
-    <ClCompile Include="..\..\game_batch77.c" />
     <ClCompile Include="..\..\game_batch78.c" />
     <ClCompile Include="..\..\game_batch79.c" />
     <ClCompile Include="..\..\game_batch80.c" />
     <ClCompile Include="..\..\game_batch81.c" />
     <ClCompile Include="..\..\game_batch82.c" />
-    <ClCompile Include="..\..\game_batch83.c" />
-    <ClCompile Include="..\..\game_batch84.c" />
-    <ClCompile Include="..\..\game_batch85.c" />
-    <ClCompile Include="..\..\game_batch86.c" />
-    <ClCompile Include="..\..\game_batch87.c" />
     <ClCompile Include="..\..\game_batch88.c" />
     <ClCompile Include="..\..\game_batch89.c" />
-    <ClCompile Include="..\..\game_batch90.c" />
-    <ClCompile Include="..\..\game_batch91.c" />
-    <ClCompile Include="..\..\game_batch92.c" />
-    <ClCompile Include="..\..\game_batch93.c" />
-    <ClCompile Include="..\..\game_batch94.c" />
     <ClCompile Include="..\..\game_batch95.c" />
-    <ClCompile Include="..\..\game_batch96.c" />
-    <ClCompile Include="..\..\game_batch97.c" />
-    <ClCompile Include="..\..\game_batch98.c" />
-    <ClCompile Include="..\..\game_batch99.c" />
-    <ClCompile Include="..\..\game_batch100.c" />
-    <ClCompile Include="..\..\game_batch101.c" />
-    <ClCompile Include="..\..\game_batch102.c" />
     <ClCompile Include="..\..\game_batch103.c" />
     <ClCompile Include="..\..\game_batch104.c" />
     <ClCompile Include="..\..\game_callbacks_5.c" />
@@ -403,25 +400,19 @@
     <ClCompile Include="..\..\game_batch111.c" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\game_batch112.c" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\game_batch113.c" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\game_batch114.c" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\game_batch115.c" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\game_batch116.c" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\game_batch117.c" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\game_batch118.c" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\game_batch119.c" />
@@ -431,10 +422,8 @@
     <ClCompile Include="..\..\game_batch121.c" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\game_batch122.c" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\game_batch123.c" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\game_batch124.c" />
@@ -522,5 +511,384 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\game_debug_flow.c" />
+  </ItemGroup>
+  <ItemGroup Label="FullDecompBatches">
+    <ClCompile Include="..\..\game_native_adapters.c" />
+    <ClCompile Include="..\..\batch_1.c" />
+    <ClCompile Include="..\..\batch_2.c" />
+    <ClCompile Include="..\..\batch_3.c" />
+    <ClCompile Include="..\..\batch_4.c" />
+    <ClCompile Include="..\..\batch_5.c" />
+    <ClCompile Include="..\..\batch_6.c" />
+    <ClCompile Include="..\..\batch_7.c" />
+    <ClCompile Include="..\..\batch_8.c" />
+    <ClCompile Include="..\..\batch_9.c" />
+    <ClCompile Include="..\..\batch_10.c" />
+    <ClCompile Include="..\..\batch_11.c" />
+    <ClCompile Include="..\..\batch_12.c" />
+    <ClCompile Include="..\..\batch_13.c" />
+    <ClCompile Include="..\..\batch_14.c" />
+    <ClCompile Include="..\..\batch_15.c" />
+    <ClCompile Include="..\..\batch_16.c" />
+    <ClCompile Include="..\..\batch_17.c" />
+    <ClCompile Include="..\..\batch_18.c" />
+    <ClCompile Include="..\..\batch_19.c" />
+    <ClCompile Include="..\..\batch_20.c" />
+    <ClCompile Include="..\..\batch_21.c" />
+    <ClCompile Include="..\..\batch_22.c" />
+    <ClCompile Include="..\..\batch_23.c" />
+    <ClCompile Include="..\..\batch_24.c" />
+    <ClCompile Include="..\..\batch_25.c" />
+    <ClCompile Include="..\..\batch_26.c" />
+    <ClCompile Include="..\..\batch_27.c" />
+    <ClCompile Include="..\..\batch_28.c" />
+    <ClCompile Include="..\..\batch_29.c" />
+    <ClCompile Include="..\..\batch_30.c" />
+    <ClCompile Include="..\..\batch_31.c" />
+    <ClCompile Include="..\..\batch_32.c" />
+    <ClCompile Include="..\..\batch_33.c" />
+    <ClCompile Include="..\..\batch_34.c" />
+    <ClCompile Include="..\..\batch_35.c" />
+    <ClCompile Include="..\..\batch_36.c" />
+    <ClCompile Include="..\..\batch_37.c" />
+    <ClCompile Include="..\..\batch_38.c" />
+    <ClCompile Include="..\..\batch_39.c" />
+    <ClCompile Include="..\..\batch_40.c" />
+    <ClCompile Include="..\..\batch_41.c" />
+    <ClCompile Include="..\..\batch_42.c" />
+    <ClCompile Include="..\..\batch_43.c" />
+    <ClCompile Include="..\..\batch_44.c" />
+    <ClCompile Include="..\..\batch_45.c" />
+    <ClCompile Include="..\..\batch_46.c" />
+    <ClCompile Include="..\..\batch_47.c" />
+    <ClCompile Include="..\..\batch_48.c" />
+    <ClCompile Include="..\..\batch_49.c" />
+    <ClCompile Include="..\..\batch_50.c" />
+    <ClCompile Include="..\..\batch_51.c" />
+    <ClCompile Include="..\..\batch_52.c" />
+    <ClCompile Include="..\..\batch_53.c" />
+    <ClCompile Include="..\..\batch_54.c" />
+    <ClCompile Include="..\..\batch_55.c" />
+    <ClCompile Include="..\..\batch_56.c" />
+    <ClCompile Include="..\..\batch_57.c" />
+    <ClCompile Include="..\..\batch_58.c" />
+    <ClCompile Include="..\..\batch_59.c" />
+    <ClCompile Include="..\..\batch_60.c" />
+    <ClCompile Include="..\..\batch_61.c" />
+    <ClCompile Include="..\..\batch_62.c" />
+    <ClCompile Include="..\..\batch_63.c" />
+    <ClCompile Include="..\..\batch_64.c" />
+    <ClCompile Include="..\..\batch_65.c" />
+    <ClCompile Include="..\..\batch_66.c" />
+    <ClCompile Include="..\..\batch_67.c" />
+    <ClCompile Include="..\..\batch_68.c" />
+    <ClCompile Include="..\..\batch_69.c" />
+    <ClCompile Include="..\..\batch_70.c" />
+    <ClCompile Include="..\..\batch_71.c" />
+    <ClCompile Include="..\..\batch_72.c" />
+    <ClCompile Include="..\..\batch_73.c" />
+    <ClCompile Include="..\..\batch_74.c" />
+    <ClCompile Include="..\..\batch_75.c" />
+    <ClCompile Include="..\..\batch_76.c" />
+    <ClCompile Include="..\..\batch_77.c" />
+    <ClCompile Include="..\..\batch_78.c" />
+    <ClCompile Include="..\..\batch_79.c" />
+    <ClCompile Include="..\..\batch_80.c" />
+    <ClCompile Include="..\..\batch_81.c" />
+    <ClCompile Include="..\..\batch_82.c" />
+    <ClCompile Include="..\..\batch_83.c" />
+    <ClCompile Include="..\..\batch_84.c" />
+    <ClCompile Include="..\..\batch_85.c" />
+    <ClCompile Include="..\..\batch_86.c" />
+    <ClCompile Include="..\..\batch_87.c" />
+    <ClCompile Include="..\..\batch_88.c" />
+    <ClCompile Include="..\..\batch_89.c" />
+    <ClCompile Include="..\..\batch_90.c" />
+    <ClCompile Include="..\..\batch_91.c" />
+    <ClCompile Include="..\..\batch_92.c" />
+    <ClCompile Include="..\..\batch_93.c" />
+    <ClCompile Include="..\..\batch_94.c" />
+    <ClCompile Include="..\..\batch_95.c" />
+    <ClCompile Include="..\..\batch_96.c" />
+    <ClCompile Include="..\..\batch_97.c" />
+    <ClCompile Include="..\..\batch_98.c" />
+    <ClCompile Include="..\..\batch_99.c" />
+    <ClCompile Include="..\..\batch_100.c" />
+    <ClCompile Include="..\..\batch_101.c" />
+    <ClCompile Include="..\..\batch_102.c" />
+    <ClCompile Include="..\..\batch_103.c" />
+    <ClCompile Include="..\..\batch_104.c" />
+    <ClCompile Include="..\..\batch_105.c" />
+    <ClCompile Include="..\..\batch_106.c" />
+    <ClCompile Include="..\..\batch_107.c" />
+    <ClCompile Include="..\..\batch_108.c" />
+    <ClCompile Include="..\..\batch_109.c" />
+    <ClCompile Include="..\..\batch_110.c" />
+    <ClCompile Include="..\..\batch_111.c" />
+    <ClCompile Include="..\..\batch_112.c" />
+    <ClCompile Include="..\..\batch_113.c" />
+    <ClCompile Include="..\..\batch_114.c" />
+    <ClCompile Include="..\..\batch_115.c" />
+    <ClCompile Include="..\..\batch_116.c" />
+    <ClCompile Include="..\..\batch_117.c" />
+    <ClCompile Include="..\..\batch_118.c" />
+    <ClCompile Include="..\..\batch_119.c" />
+    <ClCompile Include="..\..\batch_120.c" />
+    <ClCompile Include="..\..\batch_121.c" />
+    <ClCompile Include="..\..\batch_122.c" />
+    <ClCompile Include="..\..\batch_123.c" />
+    <ClCompile Include="..\..\batch_124.c" />
+    <ClCompile Include="..\..\batch_125.c" />
+    <ClCompile Include="..\..\batch_126.c" />
+    <ClCompile Include="..\..\batch_127.c" />
+    <ClCompile Include="..\..\batch_128.c" />
+    <ClCompile Include="..\..\batch_129.c" />
+    <ClCompile Include="..\..\batch_130.c" />
+    <ClCompile Include="..\..\batch_131.c" />
+    <ClCompile Include="..\..\batch_132.c" />
+    <ClCompile Include="..\..\batch_133.c" />
+    <ClCompile Include="..\..\batch_134.c" />
+    <ClCompile Include="..\..\batch_135.c" />
+    <ClCompile Include="..\..\batch_136.c" />
+    <ClCompile Include="..\..\batch_137.c" />
+    <ClCompile Include="..\..\batch_138.c" />
+    <ClCompile Include="..\..\batch_139.c" />
+    <ClCompile Include="..\..\batch_140.c" />
+    <ClCompile Include="..\..\batch_141.c" />
+    <ClCompile Include="..\..\batch_142.c" />
+    <ClCompile Include="..\..\batch_143.c" />
+    <ClCompile Include="..\..\batch_144.c" />
+    <ClCompile Include="..\..\batch_145.c" />
+    <ClCompile Include="..\..\batch_146.c" />
+    <ClCompile Include="..\..\batch_147.c" />
+    <ClCompile Include="..\..\batch_148.c" />
+    <ClCompile Include="..\..\batch_149.c" />
+    <ClCompile Include="..\..\batch_150.c" />
+    <ClCompile Include="..\..\batch_151.c" />
+    <ClCompile Include="..\..\batch_152.c" />
+    <ClCompile Include="..\..\batch_153.c" />
+    <ClCompile Include="..\..\batch_154.c" />
+    <ClCompile Include="..\..\batch_155.c" />
+    <ClCompile Include="..\..\batch_156.c" />
+    <ClCompile Include="..\..\batch_157.c" />
+    <ClCompile Include="..\..\batch_158.c" />
+    <ClCompile Include="..\..\batch_159.c" />
+    <ClCompile Include="..\..\batch_160.c" />
+    <ClCompile Include="..\..\batch_161.c" />
+    <ClCompile Include="..\..\batch_162.c" />
+    <ClCompile Include="..\..\batch_163.c" />
+    <ClCompile Include="..\..\batch_164.c" />
+    <ClCompile Include="..\..\batch_165.c" />
+    <ClCompile Include="..\..\batch_166.c" />
+    <ClCompile Include="..\..\batch_167.c" />
+    <ClCompile Include="..\..\batch_168.c" />
+    <ClCompile Include="..\..\batch_169.c" />
+    <ClCompile Include="..\..\batch_170.c" />
+    <ClCompile Include="..\..\batch_171.c" />
+    <ClCompile Include="..\..\batch_172.c" />
+    <ClCompile Include="..\..\batch_173.c" />
+    <ClCompile Include="..\..\batch_174.c" />
+    <ClCompile Include="..\..\batch_175.c" />
+    <ClCompile Include="..\..\batch_176.c" />
+    <ClCompile Include="..\..\batch_177.c" />
+    <ClCompile Include="..\..\batch_178.c" />
+    <ClCompile Include="..\..\batch_179.c" />
+    <ClCompile Include="..\..\batch_180.c" />
+    <ClCompile Include="..\..\batch_181.c" />
+    <ClCompile Include="..\..\batch_182.c" />
+    <ClCompile Include="..\..\batch_183.c" />
+    <ClCompile Include="..\..\batch_184.c" />
+    <ClCompile Include="..\..\batch_185.c" />
+    <ClCompile Include="..\..\batch_186.c" />
+    <ClCompile Include="..\..\batch_187.c" />
+    <ClCompile Include="..\..\batch_188.c" />
+    <ClCompile Include="..\..\batch_189.c" />
+    <ClCompile Include="..\..\batch_190.c" />
+    <ClCompile Include="..\..\batch_191.c" />
+    <ClCompile Include="..\..\batch_192.c" />
+    <ClCompile Include="..\..\batch_193.c" />
+    <ClCompile Include="..\..\batch_194.c" />
+    <ClCompile Include="..\..\batch_195.c" />
+    <ClCompile Include="..\..\batch_196.c" />
+    <ClCompile Include="..\..\batch_197.c" />
+    <ClCompile Include="..\..\batch_198.c" />
+    <ClCompile Include="..\..\batch_199.c" />
+    <ClCompile Include="..\..\batch_200.c" />
+    <ClCompile Include="..\..\batch_201.c" />
+    <ClCompile Include="..\..\batch_202.c" />
+    <ClCompile Include="..\..\batch_203.c" />
+    <ClCompile Include="..\..\batch_204.c" />
+    <ClCompile Include="..\..\batch_205.c" />
+    <ClCompile Include="..\..\batch_206.c" />
+    <ClCompile Include="..\..\batch_207.c" />
+    <ClCompile Include="..\..\batch_208.c" />
+    <ClCompile Include="..\..\batch_209.c" />
+    <ClCompile Include="..\..\batch_210.c" />
+    <ClCompile Include="..\..\batch_211.c" />
+    <ClCompile Include="..\..\batch_212.c" />
+    <ClCompile Include="..\..\batch_213.c" />
+    <ClCompile Include="..\..\batch_214.c" />
+    <ClCompile Include="..\..\batch_215.c" />
+    <ClCompile Include="..\..\batch_216.c" />
+    <ClCompile Include="..\..\batch_217.c" />
+    <ClCompile Include="..\..\batch_218.c" />
+    <ClCompile Include="..\..\batch_219.c" />
+    <ClCompile Include="..\..\batch_220.c" />
+    <ClCompile Include="..\..\batch_221.c" />
+    <ClCompile Include="..\..\batch_222.c" />
+    <ClCompile Include="..\..\batch_223.c" />
+    <ClCompile Include="..\..\batch_224.c" />
+    <ClCompile Include="..\..\batch_225.c" />
+    <ClCompile Include="..\..\batch_226.c" />
+    <ClCompile Include="..\..\batch_227.c" />
+    <ClCompile Include="..\..\batch_228.c" />
+    <ClCompile Include="..\..\batch_229.c" />
+    <ClCompile Include="..\..\batch_230.c" />
+    <ClCompile Include="..\..\batch_231.c" />
+    <ClCompile Include="..\..\batch_232.c" />
+    <ClCompile Include="..\..\batch_233.c" />
+    <ClCompile Include="..\..\batch_234.c" />
+    <ClCompile Include="..\..\batch_235.c" />
+    <ClCompile Include="..\..\batch_236.c" />
+    <ClCompile Include="..\..\batch_237.c" />
+    <ClCompile Include="..\..\batch_238.c" />
+    <ClCompile Include="..\..\batch_239.c" />
+    <ClCompile Include="..\..\batch_240.c" />
+    <ClCompile Include="..\..\batch_241.c" />
+    <ClCompile Include="..\..\batch_242.c" />
+    <ClCompile Include="..\..\batch_243.c" />
+    <ClCompile Include="..\..\batch_244.c" />
+    <ClCompile Include="..\..\batch_245.c" />
+    <ClCompile Include="..\..\batch_246.c" />
+    <ClCompile Include="..\..\batch_247.c" />
+    <ClCompile Include="..\..\batch_248.c" />
+    <ClCompile Include="..\..\batch_249.c" />
+    <ClCompile Include="..\..\batch_250.c" />
+    <ClCompile Include="..\..\batch_251.c" />
+    <ClCompile Include="..\..\batch_252.c" />
+    <ClCompile Include="..\..\batch_253.c" />
+    <ClCompile Include="..\..\batch_254.c" />
+    <ClCompile Include="..\..\batch_255.c" />
+    <ClCompile Include="..\..\batch_256.c" />
+    <ClCompile Include="..\..\batch_257.c" />
+    <ClCompile Include="..\..\batch_258.c" />
+    <ClCompile Include="..\..\batch_259.c" />
+    <ClCompile Include="..\..\batch_260.c" />
+    <ClCompile Include="..\..\batch_261.c" />
+    <ClCompile Include="..\..\batch_262.c" />
+    <ClCompile Include="..\..\batch_263.c" />
+    <ClCompile Include="..\..\batch_264.c" />
+    <ClCompile Include="..\..\batch_265.c" />
+    <ClCompile Include="..\..\batch_266.c" />
+    <ClCompile Include="..\..\batch_267.c" />
+    <ClCompile Include="..\..\batch_268.c" />
+    <ClCompile Include="..\..\batch_269.c" />
+    <ClCompile Include="..\..\batch_270.c" />
+    <ClCompile Include="..\..\batch_271.c" />
+    <ClCompile Include="..\..\batch_272.c" />
+    <ClCompile Include="..\..\batch_273.c" />
+    <ClCompile Include="..\..\batch_274.c" />
+    <ClCompile Include="..\..\batch_275.c" />
+    <ClCompile Include="..\..\batch_276.c" />
+    <ClCompile Include="..\..\batch_277.c" />
+    <ClCompile Include="..\..\batch_278.c" />
+    <ClCompile Include="..\..\batch_279.c" />
+    <ClCompile Include="..\..\batch_280.c" />
+    <ClCompile Include="..\..\batch_281.c" />
+    <ClCompile Include="..\..\batch_282.c" />
+    <ClCompile Include="..\..\batch_283.c" />
+    <ClCompile Include="..\..\batch_284.c" />
+    <ClCompile Include="..\..\batch_285.c" />
+    <ClCompile Include="..\..\batch_286.c" />
+    <ClCompile Include="..\..\batch_287.c" />
+    <ClCompile Include="..\..\batch_288.c" />
+    <ClCompile Include="..\..\batch_289.c" />
+    <ClCompile Include="..\..\batch_290.c" />
+    <ClCompile Include="..\..\batch_291.c" />
+    <ClCompile Include="..\..\batch_292.c" />
+    <ClCompile Include="..\..\batch_293.c" />
+    <ClCompile Include="..\..\batch_294.c" />
+    <ClCompile Include="..\..\batch_295.c" />
+    <ClCompile Include="..\..\batch_296.c" />
+    <ClCompile Include="..\..\batch_297.c" />
+    <ClCompile Include="..\..\batch_298.c" />
+    <ClCompile Include="..\..\batch_299.c" />
+    <ClCompile Include="..\..\batch_300.c" />
+    <ClCompile Include="..\..\batch_301.c" />
+    <ClCompile Include="..\..\batch_302.c" />
+    <ClCompile Include="..\..\batch_303.c" />
+    <ClCompile Include="..\..\batch_304.c" />
+    <ClCompile Include="..\..\batch_305.c" />
+    <ClCompile Include="..\..\batch_306.c" />
+    <ClCompile Include="..\..\batch_307.c" />
+    <ClCompile Include="..\..\batch_308.c" />
+    <ClCompile Include="..\..\batch_309.c" />
+    <ClCompile Include="..\..\batch_310.c" />
+    <ClCompile Include="..\..\batch_311.c" />
+    <ClCompile Include="..\..\batch_312.c" />
+    <ClCompile Include="..\..\batch_313.c" />
+    <ClCompile Include="..\..\batch_314.c" />
+    <ClCompile Include="..\..\batch_315.c" />
+    <ClCompile Include="..\..\batch_316.c" />
+    <ClCompile Include="..\..\batch_317.c" />
+    <ClCompile Include="..\..\batch_318.c" />
+    <ClCompile Include="..\..\batch_319.c" />
+    <ClCompile Include="..\..\batch_320.c" />
+    <ClCompile Include="..\..\batch_321.c" />
+    <ClCompile Include="..\..\batch_322.c" />
+    <ClCompile Include="..\..\batch_323.c" />
+    <ClCompile Include="..\..\batch_324.c" />
+    <ClCompile Include="..\..\batch_325.c" />
+    <ClCompile Include="..\..\batch_326.c" />
+    <ClCompile Include="..\..\batch_327.c" />
+    <ClCompile Include="..\..\batch_328.c" />
+    <ClCompile Include="..\..\batch_329.c" />
+    <ClCompile Include="..\..\batch_330.c" />
+    <ClCompile Include="..\..\batch_331.c" />
+    <ClCompile Include="..\..\batch_332.c" />
+    <ClCompile Include="..\..\batch_333.c" />
+    <ClCompile Include="..\..\batch_334.c" />
+    <ClCompile Include="..\..\batch_335.c" />
+    <ClCompile Include="..\..\batch_336.c" />
+    <ClCompile Include="..\..\batch_337.c" />
+    <ClCompile Include="..\..\batch_338.c" />
+    <ClCompile Include="..\..\batch_339.c" />
+    <ClCompile Include="..\..\batch_340.c" />
+    <ClCompile Include="..\..\batch_341.c" />
+    <ClCompile Include="..\..\batch_342.c" />
+    <ClCompile Include="..\..\batch_343.c" />
+    <ClCompile Include="..\..\batch_344.c" />
+    <ClCompile Include="..\..\batch_345.c" />
+    <ClCompile Include="..\..\batch_346.c" />
+    <ClCompile Include="..\..\batch_347.c" />
+    <ClCompile Include="..\..\batch_348.c" />
+    <ClCompile Include="..\..\batch_349.c" />
+    <ClCompile Include="..\..\batch_350.c" />
+    <ClCompile Include="..\..\batch_351.c" />
+    <ClCompile Include="..\..\batch_352.c" />
+    <ClCompile Include="..\..\batch_353.c" />
+    <ClCompile Include="..\..\batch_354.c" />
+    <ClCompile Include="..\..\batch_355.c" />
+    <ClCompile Include="..\..\batch_356.c" />
+    <ClCompile Include="..\..\batch_357.c" />
+    <ClCompile Include="..\..\batch_358.c" />
+    <ClCompile Include="..\..\batch_359.c" />
+    <ClCompile Include="..\..\batch_360.c" />
+    <ClCompile Include="..\..\batch_361.c" />
+    <ClCompile Include="..\..\batch_362.c" />
+    <ClCompile Include="..\..\batch_363.c" />
+    <ClCompile Include="..\..\batch_364.c" />
+    <ClCompile Include="..\..\batch_365.c" />
+    <ClCompile Include="..\..\batch_366.c" />
+    <ClCompile Include="..\..\batch_367.c" />
+    <ClCompile Include="..\..\batch_368.c" />
+    <ClCompile Include="..\..\batch_369.c" />
+    <ClCompile Include="..\..\batch_370.c" />
+    <ClCompile Include="..\..\batch_371.c" />
+    <ClCompile Include="..\..\batch_372.c" />
+    <ClCompile Include="..\..\batch_373.c" />
+    <ClCompile Include="..\..\batch_374.c" />
+    <ClCompile Include="..\..\batch_375.c" />
+    <ClCompile Include="..\..\game_sdk_exports.c" />
   </ItemGroup>
 </Project>

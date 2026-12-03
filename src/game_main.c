@@ -1,6 +1,7 @@
 #include "psx.h"
 #include "xport.h"
 #include "psx_spu.h"
+#include "batch.h"
 
 /* Original PsyQ graph type storage */
 const uint32 xport_gpu_graph_type_address = 0x8010F418u;
@@ -21,13 +22,13 @@ void xport_main(void)
     const PSX_EXE executable = {"DATA/SCUS_942.40", 0x80010000u, 0x80116628u, 0x8013D630u, 0x8010E210u, 0x8013D630u, 0x006BA9C8u};
     if (!xport_psx_exe_load(&executable))
     {
-        fprintf(stderr, "Cannot load DATA/SCUS_942.40\n");
+        SF_DEBUG_OUTPUT(fprintf(stderr, "Cannot load DATA/SCUS_942.40\n"));
         xport_set_exit_code(1);
         return;
     }
-    if (!cd_mount_cue("../iso/Syphon Filter (USA) (v1.0).cue"))
+    if (!sf_data_mount_native())
     {
-        fprintf(stderr, "Cannot mount the original Syphon Filter disc\n");
+        SF_DEBUG_OUTPUT(fprintf(stderr, "Cannot initialize extracted DATA access\n"));
         xport_set_exit_code(1);
         return;
     }
@@ -36,31 +37,22 @@ void xport_main(void)
     sub_8001457C();
 }
 
-__declspec(noreturn) void __cdecl abort(void);
 uint32 sub_800E4C54(uint32 value);
 uint32 sub_800DE388(uint32 address);
 void sub_800EB904(uint32 x, uint32 y);
-uint32 sub_800D7758(uint32 value);
 uint32 sub_800E4C68(void);
 uint32 sub_800DDB88(uint32 value);
-uint32 sub_800D77A0(uint32 width, uint32 height, uint32 mode);
-uint32 sub_800D7930(uint32 color);
 uint32 sub_800D88FC(void);
 uint32 sub_800D8B4C(void);
 uint32 sub_800EDBA4(void);
-void sub_800145B4(void);
 uint32 sub_80014D6C(uint32 requested_phase);
 uint32 sub_8001457C(void);
 uint32 sub_800E3F34(void);
 void sub_800E3F44(void);
-uint32 sub_800D84E8(uint32 *output, uint32 port);
-uint32 sub_800D7A4C(uint16 *screen_x, uint16 *screen_y);
 uint32 sub_80015850(const char *filename, uint32 destination_slot_guest, uint32 size);
 uint32 sub_80015A00(const char *filename, uint32 destination, uint32 buffered);
 void sub_80015B68(const char *filename, uint32 buffered);
-void sf_native_main_sprintf(char *destination, const char *format, const char *level_name);
 uint32 sub_800C794C(void);
-sint32 sub_80149CF4(void);
 sint32 sub_8014D7AC(sint32 phase);
 void sf_native_init_graph(uint32 arg0, uint32 arg1, uint32 arg2, uint32 arg3, uint32 arg4);
 void sf_native_define_display(uint32 arg0, uint32 arg1, uint32 arg2, uint32 arg3);
@@ -72,53 +64,29 @@ void sf_native_cd_printf_text(uint32 format_address);
 void sf_native_cd_printf_error(uint32 format_address, uint32 command_name_address, uint32 status, uint32 code);
 void sf_native_cd_printf_interrupt(uint32 format_address, uint32 interrupt);
 sint32 CdInit(void);
-uint32 sub_80014FF8();
+
 uint32 sub_80015364(uint32 a1, uint32 a2, sint32 a3, sint32 a4, sint32 a9, sint32 a10, sint32 a11, sint32 a12);
-uint32 sub_80015DC8();
-void sub_80016020(uint32 a1);
-void sub_80016094(void);
-uint32 sub_80016160();
-uint32 sub_8001629C(void);
-void sub_80016A58(void);
-uint32 sub_80016AFC();
-void sub_80018008(void);
-uint32 sub_80027E2C();
-uint32 sub_8003B030();
-uint32 sub_800489EC();
-uint32 sub_800489F8(sint32 a1);
-sint32 sub_80048A70(sint32 a1);
+
+void sub_800489EC(void);
+sint32 sub_80048A70(uint32 target);
 uint32 sub_80080930(uint8 a1);
-uint32 sub_80082724();
-uint32 sub_8008294C(unsigned __int8 a1);
-uint32 sub_80082DE0();
-void sub_80082EC0(void);
-uint32 sub_80084C30(unsigned __int8 a1);
-uint32 sub_80086018(uint32 a1);
-uint32 sub_80086830();
-uint32 sub_80086E44(unsigned __int16 a1, sint8 a2, sint8 a3, sint8 a4);
-uint32 sub_80086EA0(uint32 a1, uint32 a2);
-uint32 sub_80093540();
+
+uint32 sub_8008294C(uint8 skip_submit);
+
 uint32 sub_800C973C(uint32 a1, sint32 a2);
 uint32 sub_800CB000(sint32 a1);
-uint32 sub_800CCB40();
-uint32 sub_800CDB60();
-uint32 sub_800D769C();
-uint32 sub_800D7AAC();
-uint32 sub_800D837C();
-uint32 sub_800DE3FC();
-uint32 sub_800E3F54();
-uint32 sub_800E7CA4();
-uint32 sub_80145ACC();
+
+uint32 sub_800D7AAC(void);
 
 uint32 sub_8001457C(void)
 {
-    FUNCTION_MARKER(0x8001457Cu, "SCUS_942.40");
-    if (r_u32(0x8010E20Cu) == 0u)
-        w_u32(0x8010E20Cu, 1u);
+    FUNCTION_MARKER(0x8001457C, "SCUS_942.40");
+    if (r_u32(0x8010E20C) == 0)
+        w_u32(0x8010E20C, 1);
     sf_native_reset_callbacks();
-    sub_800D7758(0u);
+    sub_800D7758(0);
     sub_800145B4();
-    return 0u;
+    return 0;
 }
 
 void sub_800E3F44(void)
@@ -129,8 +97,8 @@ void sub_800E3F44(void)
 
 uint32 sub_800D7758(uint32 value)
 {
-    FUNCTION_MARKER(0x800D7758u, "SCUS_942.40");
-    return sub_800E4C54((uint32)(sint32)(sint16)value);
+    FUNCTION_MARKER(0x800D7758, "SCUS_942.40");
+    return sub_800E4C54((sint16)value);
 }
 
 uint32 sub_800E4C54(uint32 value)
@@ -147,16 +115,18 @@ void sub_800145B4(void)
     uint32 pad_address;
     char filename[32];
     uint16 screen_x, screen_y;
+    uint8 requested_mode;
     w_u32(0x801169A4u, 0u);
     w_u32(0x80116B8Cu, 0u);
     w_u8(0x80116AF0u, 0u);
     if (r_u32(0x80115C78u) == 2u)
         goto transition;
 initialize:
-    if (r_u8(0x80115C7Cu) == 5u)
+    requested_mode = r_u8(0x80115C7Cu);
+    if (requested_mode == 5u)
         sub_80016020(4u);
     else
-        sub_80014D6C(r_u8(0x80115C7Cu));
+        sub_80014D6C(requested_mode);
     if (r_u32(0x80115C78u) == 2u)
         goto transition;
     for (;;)
@@ -202,7 +172,7 @@ initialize:
                 }
                 break;
             case 8u:
-                sub_800D84E8(&pad_address, 0u);
+                sf_controller_record_native(&pad_address, 0u);
                 {
                     uint32 aligned = pad_address + 4u;
                     uint32 active = 0u;
@@ -229,10 +199,10 @@ initialize:
                         w_u32(0x801169C4u, 0u);
                         if (demo != 0u)
                         {
-                            uint32 level_index = (uint32)(sint32)(sint16)r_u16(0x80130C88u);
+                            uint32 level_index = r_s16(0x80130C88u);
                             uint32 level_name = r_u32(0x80102D1Cu + (level_index << 2));
                             w_u32(0x801169C4u, 0x80145630u);
-                            sf_native_main_sprintf(filename, (const char *)psx_addr(0x80010000u, 1u), (const char *)psx_addr(level_name, 1u));
+                            sf_native_main_sprintf(filename, 0x80010000u, level_name);
                             sub_80015850(filename, 0x801169C4u, 0x1000u);
                         }
                         sub_80016094();
@@ -261,7 +231,7 @@ initialize:
                 break;
         }
         uint32 y_adjust = r_u16(0x8011658Eu);
-        sint32 x_signed = (sint16)r_u16(0x8011658Cu);
+        sint32 x_signed = r_s16(0x8011658Cu);
         uint32 x_adjust = r_u16(0x8011658Cu);
         if ((x_signed < 0 ? -x_signed : x_signed) >= 17 || ((sint16)y_adjust < 0 ? -(sint32)(sint16)y_adjust : (sint32)(sint16)y_adjust) >= 17)
         {
@@ -270,7 +240,7 @@ initialize:
             w_u16(0x8011658Eu, 0u);
             w_u16(0x8011658Cu, 0u);
         }
-        sub_800D7A4C(&screen_x, &screen_y);
+        sf_display_dimensions_native(&screen_x, &screen_y);
         uint32 previous_phase = r_u32(0x80115C6Cu);
         w_u16(0x8012C7B0u, x_adjust + (uint32)((sint32)(sint16)screen_x >> 1));
         uint32 phase = r_u32(0x80115C78u);
@@ -319,43 +289,43 @@ transition:
 
 uint32 sub_80014D6C(uint32 requested_phase)
 {
-    FUNCTION_MARKER(0x80014D6Cu, "SCUS_942.40");
-    uint32 phase = requested_phase & 0xFFu;
-    w_u32(0x801169A4u, 0u);
-    sub_800DDB88(0u);
-    sub_800DE388(0x801FF000u);
-    sub_800DDB88(0u);
-    if (phase == 3u)
+    FUNCTION_MARKER(0x80014D6C, "SCUS_942.40");
+    uint32 phase = requested_phase & 0xFF;
+    w_u32(0x801169A4, 0);
+    sub_800DDB88(0);
+    sub_800DE388(0x801FF000);
+    sub_800DDB88(0);
+    if (phase == 3)
     {
-        sint32 count = (sint32)r_u32(0x80116A5Cu);
+        sint32 count = r_s32(0x80116A5C);
         if (count > 0)
         {
-            uint32 entry = r_u32(0x80115CCCu);
-            for (sint32 index = 0; index < count; ++index, entry += 76u)
+            uint32 entry = r_u32(0x80115CCC);
+            for (sint32 index = 0; index < count; ++index, entry += 76)
             {
-                uint32 first = r_u32(entry + 52u);
-                uint32 third = 0u;
-                if (first != 0u)
+                uint32 first = r_u32(entry + 52);
+                uint32 third = 0;
+                if (first != 0)
                 {
-                    uint32 second = r_u32(first + 8u);
-                    if (second != 0u)
-                        third = r_u32(second + 16u);
-                    if (third != 0u && (r_u32(third + 40u) & 0x400000u) != 0u)
-                        w_u32(r_u32(third + 32u) + 16u, 0u);
+                    uint32 second = r_u32(first + 8);
+                    if (second != 0)
+                        third = r_u32(second + 16);
+                    if (third != 0 && (r_u32(third + 40) & 0x400000) != 0)
+                        w_u32(r_u32(third + 32) + 16, 0);
                 }
             }
         }
     }
-    if (phase == 1u)
+    if (phase == 1)
     {
-        sub_800D77A0(384u, 240u, 0u);
+        sub_800D77A0(384, 240, 0);
         sub_800D88FC();
         sub_800D8B4C();
-        sub_80015B68((const char *)psx_addr(0x80010050u, 1u), 0u);
+        sub_80015B68((const char *)psx_addr(0x80010050, 10), 0);
         sub_800D7AAC();
         sub_800C794C();
-        if (r_u32(0x80115C74u) != 1u)
-            w_u32(0x80115C74u, 1u);
+        if (r_u32(0x80115C74) != 1)
+            w_u32(0x80115C74, 1);
     }
     else
     {
@@ -367,24 +337,24 @@ uint32 sub_80014D6C(uint32 requested_phase)
         sub_80082EC0();
         sub_800E7CA4();
     }
-    sub_80015A00((const char *)psx_addr(0x8001005Cu, 1u), 0x8014C0A8u, 0u);
+    sub_80015A00((const char *)psx_addr(0x8001005C, 9), 0x8014C0A8, 0);
     sub_80027E2C();
     sub_80018008();
     sub_800489EC();
     sub_80016A58();
     sub_80093540();
     for (sint32 offset = 0xAD4; offset >= 0; offset -= 28)
-        w_u16(0x80116C6Cu + (uint32)offset, 0u);
-    w_u32(0x80116C68u, 0u);
+        w_u16(0x80116C6C + (uint32)offset, 0);
+    w_u32(0x80116C68, 0);
     sub_80016AFC();
-    w_u8(0x80116962u, 0u);
+    w_u8(0x80116962, 0);
     sub_8014D7AC(phase);
-    if (phase == 1u)
-        sub_80016020(4u);
+    if (phase == 1)
+        sub_80016020(4);
     else
-        sub_80080930(1u);
-    w_u8(0x80115C89u, 0xFFu);
-    return 0xFFu;
+        sub_80080930(1);
+    w_u8(0x80115C89, 0xFF);
+    return 0xFF;
 }
 
 uint32 sub_800DDB88(uint32 value)
@@ -408,17 +378,17 @@ uint32 sub_800DE388(uint32 address)
 
 uint32 sub_800D77A0(uint32 width, uint32 height, uint32 mode)
 {
-    FUNCTION_MARKER(0x800D77A0u, "SCUS_942.40");
-    if ((sint32)width <= 0 || (sint32)height <= 0 || mode >= 2u)
-        return 1u;
-    sf_native_init_graph(width & 0xFFFFu, height & 0xFFFFu, 4u, 1u, mode == 1u);
-    sf_native_define_display(0u, 0u, 0u, height & 0xFFFFu);
+    FUNCTION_MARKER(0x800D77A0, "SCUS_942.40");
+    if ((sint32)width <= 0 || (sint32)height <= 0 || mode >= 2)
+        return 1;
+    sub_800E8934((uint16)width, (uint16)height, 4, 1, mode == 1);
+    sf_native_define_display(0, 0, 0, (uint16)height);
     sf_native_init_3d();
-    w_u16(0x80116890u, width);
-    w_u16(0x80116894u, height);
-    w_u32(0x8011656Cu, mode);
-    sub_800D7930(0u);
-    return 0u;
+    w_u16(0x80116890, width);
+    w_u16(0x80116894, height);
+    w_u32(0x8011656C, mode);
+    sub_800D7930(0);
+    return 0;
 }
 
 uint32 sub_800E4C68(void)
@@ -439,43 +409,49 @@ void sub_800EB904(uint32 x, uint32 y)
     SetGeomOffset((sint32)(sint16)x, (sint32)(sint16)y);
 }
 
-uint32 sub_800D7930(uint32 color)
+uint32 sub_800D7930(uint32 colour)
 {
-    FUNCTION_MARKER(0x800D7930u, "SCUS_942.40");
-    uint32 mode = r_u32(0x8011656Cu);
-    PSX_RECT rectangle = {0, 0, 0, 0};
-    if (mode == 0u)
-        rectangle.w = (sint16)r_u16(0x80116890u);
-    else if (mode == 1u)
-        rectangle.w = (sint16)((3 * (sint32)(sint16)r_u16(0x80116890u)) / 2);
+    FUNCTION_MARKER(0x800D7930, "SCUS_942.40");
+    uint32 mode = r_u32(0x8011656C);
+    PSX_RECT rectangle;
+    rectangle.x = 0;
+    rectangle.y = 0;
+    if (mode == 0)
+        rectangle.w = r_u16(0x80116890);
+    else if (mode == 1)
+        rectangle.w = (3 * r_s16(0x80116890)) / 2;
     else
-        return 1u;
-    rectangle.h = (sint16)(2u * (uint32)(sint32)(sint16)r_u16(0x80116894u));
-    sub_800E3F54(0u);
+        return 1;
+    rectangle.h = 2 * r_s16(0x80116894);
+    VSync(0);
     ResetGraph(1);
-    uint8 red = color ? r_u8(color) : 0u;
-    uint8 green = color ? r_u8(color + 1u) : 0u;
-    uint8 blue = color ? r_u8(color + 2u) : 0u;
+    uint8 red = 0, green = 0, blue = 0;
+    if (colour)
+    {
+        red = r_u8(colour);
+        green = r_u8(colour + 1);
+        blue = r_u8(colour + 2);
+    }
     ClearImage(&rectangle, red, green, blue);
-    return 0u;
+    return 0;
 }
 
 uint32 sub_800D88FC(void)
 {
-    FUNCTION_MARKER(0x800D88FCu, "SCUS_942.40");
-    w_u32(0x8011689Cu, 0u);
-    w_u32(0x801168A0u, 0u);
-    w_u8(0x801168A4u, 0u);
-    sf_native_set_vsync(0x800D87E0u);
-    return 0u;
+    FUNCTION_MARKER(0x800D88FC, "SCUS_942.40");
+    w_u32(0x8011689C, 0);
+    w_u32(0x801168A0, 0);
+    w_u8(0x801168A4, 0);
+    sf_native_set_vsync(0x800D87E0);
+    return 0;
 }
 
 uint32 sub_800D8B4C(void)
 {
-    FUNCTION_MARKER(0x800D8B4Cu, "SCUS_942.40");
+    FUNCTION_MARKER(0x800D8B4C, "SCUS_942.40");
     CdInit();
-    sf_native_cdcontrol(14u, 128u, 0u);
-    return 0u;
+    CdControl(14, (uint8 *)psx_addr(0x80, 1), 0);
+    return 0;
 }
 
 uint32 sub_800EDBA4(void)

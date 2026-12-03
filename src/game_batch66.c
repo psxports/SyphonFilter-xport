@@ -1,13 +1,9 @@
 #include "game_draft.h"
+#include "batch.h"
 
 sint32 sub_80034C28(void)
 {
     return sub_80034C30((sint32)r_u32(0x801169D4u));
-}
-
-sint32 sub_80091AEC(sint16 entity)
-{
-    return sub_80091AF0(entity, r_u8(SF_DRAFT_GP + 0xBDCu));
 }
 
 #include <stdlib.h>
@@ -18,10 +14,15 @@ uint32 sub_8006C0BC(sint32 mode, uint32 channel, sint32 entity, uint32 left_outp
     return (uint32)sub_8006B90C(mode, channel, entity, 0u, left_output, right_output);
 }
 
-sint32 sub_8001D494(uint8 mode, sint32 a1, sint32 a2, sint32 a3, sint32 extra16, sint32 extra20, sint32 extra24, uint8 flag28)
+sint32 sub_8001D494(uint8 enabled, uint32 subtype, uint32 entity, uint32 other, uint32 first, uint32 second, uint32 payload, uint8 flag)
 {
-    FUNCTION_MARKER(0x8001D494u, "SCUS_942.40");
-    return sub_8001D384(12, a1, a2, a3, extra16, extra20, extra24, mode, flag28);
+    FUNCTION_MARKER(0x8001D494, "SCUS_942.40");
+    return sub_8001D384(12, subtype, entity, other, first, second, payload, enabled, flag);
+}
+
+sint32 sf_camera_mode_vectors_native(uint8 enabled, uint32 subtype, uint32 entity, uint32 other, const uint32 first[4], const uint32 second[4], uint32 payload, uint8 flag)
+{
+    return sf_camera_mode_record_native(12, subtype, entity, other, first, second, payload, enabled, flag);
 }
 
 sint32 sub_8006CA74(sint32 request, sint32 entity)
@@ -52,23 +53,23 @@ sint32 sub_8006CB74(uint32 data, sint32 parameter)
     uint32 count = 0u;
     uint32 index = 0u;
     sint32 random;
-    sint32 result;
     uint32 choice;
+    sint32 result;
     FUNCTION_MARKER(0x8006CB74u, "SCUS_942.40");
-    while ((sint16)r_u16(data + 4u + index * 2u) != -1)
+    while (r_s16(data + 4u + 2u * index) != -1)
     {
         if (index >= 4u)
             break;
-        if (!(r_u32(data) & (1u << index)))
+        if ((r_u32(data) & (1u << index)) == 0u)
             choices[count++] = index;
         ++index;
     }
-    random = (sint32)sub_800EC8F4();
-    if (!count)
-        _break(7u, 0u);
+    random = randPSX();
+    if (count == 0u)
+        xport_mips_break(7u);
     choice = choices[random % (sint32)count];
     w_u32(data, r_u32(data) | (1u << choice));
-    result = sub_8006C620((uint32)(sint32)(sint16)r_u16(data + 4u + choice * 2u), parameter, 0);
+    result = sub_8006C620((uint32)r_s16(data + 4u + 2u * choice), parameter, 0);
     if (count == 1u)
         w_u32(data, 0u);
     return result;
@@ -104,17 +105,17 @@ uint32 sub_800DF43C(uint32 context)
     callback = r_u32(0x80116614u);
     if (!callback)
         return 0u;
-    return sf_draft_call(callback, 1u, &context);
+    return sf_file_error_callback_native(callback, context);
 }
 
 sint32 sub_8014D4F4(sint16 offset)
 {
     uint32 index;
     uint32 x;
-    FUNCTION_MARKER(0x8014D4F4u, "INIT.DEP.OVL");
+    FUNCTION_MARKER(0x8014D4F4u, "FULL.INIT.OVL");
     if (r_u32(0x80116984u) != 6u)
         return 6;
-    x = (uint16)((uint32)(sint32)offset - 50u);
+    x = (uint16)(offset - 50);
     for (index = 0u; index < 3u; ++index)
     {
         uint32 node = 0x80155098u + index * 24u;
@@ -127,22 +128,20 @@ sint32 sub_8014D4F4(sint16 offset)
 
 sint32 sub_800D92F0(sint32 value, sint32 period, uint32 output)
 {
-    sint32 *remainder = SF_DRAFT_PTR(sint32, output);
-    sint32 current;
-    FUNCTION_MARKER(0x800D92F0u, "SCUS_942.40");
-    *remainder = value;
+    FUNCTION_MARKER(0x800D92F0, "SCUS_942.40");
+    w_u32(output, value);
     if (!period)
         return 1;
     if (value < 0)
-        *remainder = (sint32)((uint32)value + (uint32)period);
+        w_u32(output, (uint32)value + (uint32)period);
     else if (value >= period)
-        *remainder = (sint32)((uint32)value - (uint32)period);
-    current = *remainder;
+        w_u32(output, (uint32)value - (uint32)period);
+    sint32 current = r_s32(output);
     if (current < 0 || current >= period)
     {
-        if (period == -1 && current == (sint32)0x80000000u)
-            abort();
-        *remainder = current % period;
+        if (period == -1 && current == (sint32)0x80000000)
+            xport_mips_break(6);
+        w_u32(output, current % period);
     }
     return 0;
 }
@@ -160,10 +159,60 @@ sint32 sf_native_get_table(sint32 *address, sint32 *count, uint32 *flags)
     return result;
 }
 
+sint32 sf_save_game_native(void)
+{
+    uint32 payload[64];
+    uint32 index;
+    sub_80092FF8();
+    for (index = 0u; index < 64u; ++index)
+        payload[index] = r_u32(0x801217B8u + 4u * index);
+    return xport_save(payload, 256);
+}
+
+sint32 sf_load_game_payload_native(void)
+{
+    uint32 payload[64];
+    uint32 index, checksum_xor = 0u, checksum_sum = 0u;
+    sint32 size = xport_load(payload, 256);
+    if (size == 0)
+        return 0;
+    if (size != 256)
+        return -1;
+    for (index = 0u; index < 62u; ++index)
+    {
+        checksum_sum += payload[index];
+        checksum_xor ^= payload[index];
+    }
+    if (payload[62] != checksum_xor || payload[63] != checksum_sum)
+        return -1;
+    /* gameplay restoration remains at the existing menu-exit boundary */
+    for (index = 0u; index < 64u; ++index)
+        w_u32(0x801217B8u + 4u * index, payload[index]);
+    return 1;
+}
+
+sint32 sf_title_save_and_leave_native(void)
+{
+    sint32 status = sf_save_game_native();
+    if (status != 1)
+        SF_DEBUG_OUTPUT(fprintf(stderr, "SF: Native save failed\n"));
+    sub_80147A70();
+    w_u32(0x8014A8B0u, 10u);
+    return status;
+}
+
 sint32 sub_800932AC(uint32 address, uint32 count, uint32 flags)
 {
     FUNCTION_MARKER(0x800932ACu, "SCUS_942.40.DEP");
-    return sf_native_get_table(SF_DRAFT_PTR(sint32, address), SF_DRAFT_PTR(sint32, count), flags ? SF_DRAFT_PTR(uint32, flags) : NULL);
+    uint32 value = 256u;
+    w_u32(address, 0x801217B8u);
+    w_u32(count, 256u);
+    if (flags)
+    {
+        value = r_u32(0x80121838u);
+        w_u32(flags, value);
+    }
+    return (sint32)value;
 }
 
 sint32 sf_native_movie_input(sint32 mode, sint32 *event, sint32 *value)
@@ -207,4 +256,24 @@ sint32 sub_801406FC(sint32 mode, uint32 event, uint32 value)
 {
     FUNCTION_MARKER(0x801406FCu, "MOVIE.EXTRA.OVL");
     return sf_native_movie_input(mode, event ? SF_DRAFT_PTR(sint32, event) : NULL, value ? SF_DRAFT_PTR(sint32, value) : NULL);
+}
+
+sint32 sf_remainder_native(sint32 value, sint32 period, sint32 *output)
+{
+    sint32 current;
+    *output = value;
+    if (period == 0)
+        return 1;
+    if (value < 0)
+        *output = (sint32)((uint32)value + (uint32)period);
+    else if (value >= period)
+        *output = (sint32)((uint32)value - (uint32)period);
+    current = *output;
+    if (current < 0 || current >= period)
+    {
+        if (period == -1 && current == (sint32)0x80000000u)
+            xport_mips_break(6);
+        *output = current % period;
+    }
+    return 0;
 }

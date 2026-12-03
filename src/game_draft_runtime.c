@@ -1,4 +1,6 @@
-#include <windows.h>
+#if !AP_WEB
+    #include <windows.h>
+#endif
 #undef LOBYTE
 #undef HIBYTE
 #undef LOWORD
@@ -12,13 +14,14 @@ extern void sf_gte_write_data(uint32 index, uint32 value);
 extern uint32 sf_gte_read_data(uint32 index);
 extern sint32 sf_gte_execute(uint32 command);
 
+#if !AP_WEB
 /* Native tokens occupy segments rejected by the PSX memory bus */
 static const uint32 sf_native_tags[10] = {0x20000000u, 0x30000000u, 0x40000000u, 0x50000000u, 0x60000000u, 0x70000000u, 0xc0000000u, 0xd0000000u, 0xe0000000u, 0xf0000000u};
-static uintptr_t sf_native_windows[10];
+static uintptr sf_native_windows[10];
 static uint32 sf_native_window_count;
 static SRWLOCK sf_native_lock = SRWLOCK_INIT;
 
-static sint32 sf_native_pointer_readable(uintptr_t address)
+static sint32 sf_native_pointer_readable(uintptr address)
 {
     MEMORY_BASIC_INFORMATION region;
     if (address >= 0x00200000u)
@@ -29,10 +32,15 @@ static sint32 sf_native_pointer_readable(uintptr_t address)
     return region.State == MEM_COMMIT && !(region.Protect & (PAGE_NOACCESS | PAGE_GUARD));
 }
 
+#endif
+
 void *sf_draft_native_pointer(uint32 address)
 {
+#if AP_WEB
+    return NULL;
+#else
     uint32 index, tag = address & 0xF0000000u;
-    uintptr_t native = 0u;
+    uintptr native = 0u;
     AcquireSRWLockShared(&sf_native_lock);
     for (index = 0u; index < sf_native_window_count; ++index)
     {
@@ -44,13 +52,17 @@ void *sf_draft_native_pointer(uint32 address)
     }
     ReleaseSRWLockShared(&sf_native_lock);
     return native && sf_native_pointer_readable(native) ? (void *)native : NULL;
+#endif
 }
 
 void *sf_draft_guest_ptr(uint32 address)
 {
+#if AP_WEB
+    return address ? xport_guest_ptr(address, 1u) : NULL;
+#else
     uint32 index;
     uint32 tag = address & 0xf0000000u;
-    uintptr_t native = 0u;
+    uintptr native = 0u;
     if (!address)
         return NULL;
     AcquireSRWLockShared(&sf_native_lock);
@@ -67,16 +79,34 @@ void *sf_draft_guest_ptr(uint32 address)
         return sf_native_pointer_readable(native) ? (void *)native : NULL;
     /* MMIO has no host lvalue; callers must use the width-specific bus */
     return xport_guest_ptr(address, 1u);
+#endif
 }
 
 uint32 sf_draft_guest_address(const void *pointer)
 {
+#if AP_WEB
+    XportMemoryRegion region;
+    uint32 offset;
+    if (!pointer)
+        return 0u;
+    if (xport_memory_pointer_identity(pointer, 1u, &region, &offset))
+    {
+        if (region == XPORT_MEMORY_DRAM)
+            return 0x80000000u | offset;
+        if (region == XPORT_MEMORY_SCRATCHPAD)
+            return 0x1f800000u | offset;
+        if (region == XPORT_MEMORY_BIOS)
+            return 0xbfc00000u | offset;
+    }
+    SF_DEBUG_OUTPUT(fputs("SF: native object requires a typed adapter on Web\n", stderr));
+    abort();
+#else
     XportMemoryRegion region;
     uint32 offset;
     uint32 index;
     uint32 token = 0u;
-    uintptr_t value = (uintptr_t)pointer;
-    uintptr_t window = value & ~(uintptr_t)0x0fffffffu;
+    uintptr value = (uintptr)pointer;
+    uintptr window = value & ~(uintptr)0x0fffffffu;
     if (!pointer)
         return 0u;
     if (xport_memory_pointer_identity(pointer, 1u, &region, &offset))
@@ -101,8 +131,9 @@ uint32 sf_draft_guest_address(const void *pointer)
         token = sf_native_tags[index] | (uint32)(value & 0x0fffffffu);
     ReleaseSRWLockExclusive(&sf_native_lock);
     if (!token)
-        fprintf(stderr, "SF native pointer encoding exhausted for %p\n", pointer);
+        SF_DEBUG_OUTPUT(fprintf(stderr, "SF native pointer encoding exhausted for %p\n", pointer));
     return token;
+#endif
 }
 
 uint32 sf_draft_carry_add(uint64 left, uint64 right, uint32 width)
@@ -123,7 +154,9 @@ static uint32 sf_draft_geometry_read_memory(uint32 address)
     uint32 segment = address & 0xe0000000u;
     if (segment == 0u || segment == 0x80000000u || segment == 0xa0000000u)
         return r_u32(address);
-    return xport_load_le32(sf_draft_guest_ptr(address));
+    uint32 value;
+    memcpy(&value, sf_draft_guest_ptr(address), sizeof(value));
+    return value;
 }
 
 static void sf_draft_geometry_write_memory(uint32 address, uint32 value)
@@ -132,7 +165,7 @@ static void sf_draft_geometry_write_memory(uint32 address, uint32 value)
     if (segment == 0u || segment == 0x80000000u || segment == 0xa0000000u)
         w_u32(address, value);
     else
-        xport_store_le32(sf_draft_guest_ptr(address), value);
+        memcpy(sf_draft_guest_ptr(address), &value, sizeof(value));
 }
 
 static void sf_draft_geometry_controls(uint32 control[32])
@@ -1369,46 +1402,9 @@ void sf_draft_missing_gte_800CF0E4_22(uint32 memory1, uint32 memory2, uint32 mem
     sf_draft_geometry_write_memory(memory3, sf_gte_read_data(22u));
 }
 
-/* TODO Recover original callee-clobbered a1 only if this guarded branch becomes active */
-uint32 sf_draft_c818c_unbound_a1_at_15198(uint32 context)
-{
-    if (r_u32(context + 20u) != 0u)
-        return 0u;
-    fprintf(stderr, "Unbound original a1 carrier at 80015198 -> 800C818C\n");
-    abort();
-}
-
-/* TODO Recover original uninitialized SP10..12 location carrier before completing this path */
-__declspec(noreturn) void sf_draft_df6ec_unbound_stack_location(uint32 handle)
-{
-    fprintf(stderr, "Unbound original DF6EC stack location for handle %08X\n", handle);
-    abort();
-}
-
-__declspec(noreturn) void sf_draft_unbound_stack_field(uint32 function, uint32 offset)
-{
-    /* TODO Recover the original producer contract before continuing this path */
-    fprintf(stderr, "Unbound original stack field: function %08X, frame offset %X\n", function, offset);
-    abort();
-}
-
 void sf_native_protected_callback(uint32 target, uint8 mode, uint32 cancellation, uint32 argument);
 
 void sf_draft_saved_callback(uint32 target, uint8 mode, uint32 cancellation, uint32 argument)
 {
     sf_native_protected_callback(target, mode, cancellation, argument);
-}
-
-sint32 sf_draft_missing_callback_i32(uint32 target)
-{
-    /* TODO Bind the original callback argument contract before dispatch */
-    fprintf(stderr, "Unbound callback returning sint32: %08X\n", target);
-    abort();
-}
-
-__declspec(noreturn) void sf_draft_missing_callback_void(uint32 target)
-{
-    /* TODO Bind the original callback argument contract before dispatch */
-    fprintf(stderr, "Unbound callback returning void: %08X\n", target);
-    abort();
 }

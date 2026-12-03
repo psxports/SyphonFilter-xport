@@ -1,6 +1,33 @@
 #include "game_draft.h"
 #include "psx_spu.h"
 
+void sf_native_spu_dma_complete(void)
+{
+    PsxInterruptCallback callback = psx_dma_callback_native(4u);
+    if (callback)
+        callback();
+}
+
+static void sf_native_spu_user_callback(uint32 target, uint32 argument)
+{
+    sf_draft_call(target, 1u, &argument);
+}
+
+void sub_800F1C14(void)
+{
+    const SpuTransferGuestDmaBinding binding = {0x801150F8u, 0x80115148u, 0x80115130u};
+    spu_transfer_guest_dma(&binding, sf_native_spu_user_callback);
+}
+
+void sf_native_spu_dma_dispatch(void)
+{
+    uint32 target = r_u32(0x8010F39Cu);
+    if (target == 0x800F1C14u)
+        sub_800F1C14();
+    else if (target)
+        sf_draft_call(target, 0u, NULL);
+}
+
 uint32 sub_800F1FF8(uint32 source, uint32 bytes)
 {
     const void *data;
@@ -8,14 +35,14 @@ uint32 sub_800F1FF8(uint32 source, uint32 bytes)
     FUNCTION_MARKER(0x800F1FF8u, "SCUS_942.40");
     if (bytes > 0x7EFF0u)
     {
-        fprintf(stderr, "SF: Internal SPU write exceeds native transfer limit\n");
+        SF_DEBUG_OUTPUT(fprintf(stderr, "SF: Internal SPU write exceeds native transfer limit\n"));
         abort();
     }
     data = source ? sf_draft_guest_ptr(source) : psx_addr(0u, 1u);
     result = SpuWrite(data, bytes);
     if (spu_transfer_failed() || result != bytes)
     {
-        fprintf(stderr, "SF: Failed native SPU sample transfer\n");
+        SF_DEBUG_OUTPUT(fprintf(stderr, "SF: Failed native SPU sample transfer\n"));
         abort();
     }
     return bytes;

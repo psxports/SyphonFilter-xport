@@ -15,13 +15,13 @@ sint32 sf_callbacks_page_7(uint32 target, uint32 argc, const uint32 *args, uint3
 
 void sf_callback_arity_error(uint32 target, uint32 expected, uint32 received)
 {
-    fprintf(stderr, "Native callback %08X requires at least %u arguments, received %u\n", target, expected, received);
+    SF_DEBUG_OUTPUT(fprintf(stderr, "Native callback %08X requires at least %u arguments, received %u\n", target, expected, received));
     abort();
 }
 
 void sf_callback_image_error(uint32 target, const char *image)
 {
-    fprintf(stderr, "Native callback %08X has no resident %s image\n", target, image);
+    SF_DEBUG_OUTPUT(fprintf(stderr, "Native callback %08X has no resident %s image\n", target, image));
     abort();
 }
 
@@ -46,6 +46,6 @@ uint32 sf_draft_call(uint32 target, uint32 argc, const uint32 *args)
         return result;
     if (sf_callbacks_page_7(target, argc, args, &result))
         return result;
-    fprintf(stderr, "Unimplemented native callback %08X with %u arguments\n", target, argc);
+    SF_DEBUG_OUTPUT(fprintf(stderr, "Unimplemented native callback %08X with %u arguments\n", target, argc));
     abort();
 }

@@ -1,141 +1,146 @@
 #include "game_draft.h"
-/* TODO Resolve exact missing SDK declarations and adapters */
+#include "batch.h"
 
-extern uint32 sub_800ED598();
-extern uint32 sub_800ED6FC();
-extern uint32 sub_800FDB74();
+/* TODO Resolve exact missing SDK declarations and adapters */
 
 /* TODO Integrate guest pointer and missing SDK adapters before use */
 
 // FUNCTION_MARKER 0x8006C12Cu 0x8006c12c
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_8006C12C(unsigned __int8 a1)
+sint32 sub_8006C12C(uint8 enabled)
 {
     FUNCTION_MARKER(0x8006C12Cu, "SCUS_942.40");
-    _DWORD *v1 = SF_DRAFT_PTR(_DWORD, SF_DRAFT_GP);
-
-    if (v1[745] != -1)
-        sub_8006BE10(v1[746], v1[747]);
-    sub_800C0A78(a1);
-    return sub_800C1B54(a1);
+    if (r_u32(0x8011680Cu) != 0xFFFFFFFFu)
+    {
+        sint32 channel = r_s32(0x80116810u);
+        sint32 voice = r_s32(0x80116814u);
+        sub_8006BE10(channel, voice);
+    }
+    sub_800C0A78(enabled);
+    return sub_800C1B54(enabled);
 }
 
-/* Geometry operation preserves canonical SDK state */
-extern void sf_draft_geometry_800C6EAC_stage1(sint32 input1, uint32 memory2, sint32 *output3, sint32 *output4);
-
-// FUNCTION_MARKER 0x800C6EACu 0x800c6eac
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-void sub_800C6EAC(uint32 A0, uint32 a2)
+static void sf_project_world_core_native(uint32 input, const uint32 *native_input, uint32 output, uint32 *native_output)
 {
-    _DWORD *native_A0 = SF_DRAFT_PTR(_DWORD, A0);
-    _DWORD *native_a2 = SF_DRAFT_PTR(_DWORD, a2);
-    FUNCTION_MARKER(0x800C6EACu, "SCUS_942.40");
-    sint32 temporary_a3; /* TODO Geometry value type */
-    sint32 temporary_a2; /* TODO Geometry value type */
-    temporary_a3 = (uint16)*native_A0 | (-65536 * native_A0[1]);
-    /* Geometry operation uses the project SDK bridge */
-    sf_draft_geometry_800C6EAC_stage1(temporary_a3, (sf_draft_guest_address(native_A0) + 8), &temporary_a3, &temporary_a2);
-    native_a2[2] = temporary_a2;
-    native_a2[1] = -(temporary_a3 >> 16);
-    *native_a2 = (__int16)temporary_a3;
+    sint32 y = native_input ? (sint32)native_input[1] : r_s32(input + 4);
+    uint32 x = native_input ? native_input[0] : r_u32(input);
+    if (y == (-2147483647 - 1))
+        sf_native_arithmetic_exception(0x800C6EAC, 0x800C6EB4);
+    uint32 xy = ((0u - (uint32)y) << 16) | (x & 0xFFFF);
+    sf_gte_write_data(0, xy);
+    uint32 z = native_input ? native_input[2] : r_u32(input + 8);
+    sf_gte_write_data(1, z);
+    sf_gte_execute(0x180001);
+    sint32 screen = sf_gte_read_data(14);
+    uint32 depth = sf_gte_read_data(19);
+    if (native_output)
+    {
+        native_output[2] = depth;
+        native_output[1] = (uint32) - (screen >> 16);
+        native_output[0] = (uint32)(sint32)(sint16)screen;
+    }
+    else
+    {
+        w_u32(output + 8, depth);
+        w_u32(output + 4, -(screen >> 16));
+        w_u32(output, (sint16)screen);
+    }
 }
 
-// FUNCTION_MARKER 0x800C64C0u 0x800c64c0
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_800C64C0(unsigned __int8 a1, sint32 a2)
+void sub_800C6EAC(uint32 input, uint32 output)
 {
-    FUNCTION_MARKER(0x800C64C0u, "SCUS_942.40");
-    int v3 = SF_DRAFT_GP;
-    int result;
-    int v5 = SF_DRAFT_GP;
-    char v6[8];
+    FUNCTION_MARKER(0x800C6EAC, "SCUS_942.40");
+    sf_project_world_core_native(input, NULL, output, NULL);
+}
 
-    sub_800C618C(a2, sf_draft_guest_address(v6));
-    *SF_DRAFT_PTR(_DWORD, (v3 + 1980)) = 0;
-    *SF_DRAFT_PTR(_WORD, (v3 + 2000)) = 0;
-    sub_800ED6FC(a1, sf_draft_guest_address(v6));
-    result = 1;
-    *SF_DRAFT_PTR(_DWORD, (v5 + 1992)) = 0;
-    *SF_DRAFT_PTR(_DWORD, (v5 + 1988)) = 1;
-    return result;
+void sf_project_world_native(const uint32 position[3], uint32 output[3])
+{
+    sf_project_world_core_native(0, position, 0, output);
+}
+
+void sf_project_world_guest_native(uint32 position, uint32 output[3])
+{
+    sf_project_world_core_native(position, NULL, 0, output);
+}
+
+sint32 sub_800C64C0(uint8 command, sint32 sector)
+{
+    FUNCTION_MARKER(0x800C64C0, "SCUS_942.40");
+    uint8 position[4];
+    sf_sector_position_native((uint32)sector, position);
+    // define the original command's unproduced fourth position byte
+    position[3] = 0;
+    w_u32(0x80116424, 0);
+    w_u16(0x80116438, 0);
+    sf_audio_transport_command_native(command, position);
+    w_u32(0x80116430, 0);
+    w_u32(0x8011642C, 1);
+    return 1;
 }
 
 // FUNCTION_MARKER 0x800CB1FCu 0x800cb1fc
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-void sub_800CB1FC(void)
+uint32 sf_graphics_buffer_commit_native(uint32 idle_result)
 {
-    FUNCTION_MARKER(0x800CB1FCu, "SCUS_942.40");
-    _DWORD *v0 = SF_DRAFT_PTR(_DWORD, SF_DRAFT_GP);
-    int v1;
-    int v2;
-    int v3;
-    int v4;
-    int v5;
+    uint32 pending, first, second, base;
+    pending = r_u32(0x801164AC);
+    if (!pending)
+        return idle_result;
+    first = r_u32(0x801164A4);
+    second = r_u32(0x801164A8);
+    base = r_u32(0x801168B8);
+    w_u32(0x801164AC, 0);
+    first += pending;
+    second += pending;
+    w_u32(0x801168BC, base + first);
+    w_u32(0x801164A4, first);
+    w_u32(0x801164A8, second);
+    return sub_800E5000(0);
+}
 
-    v1 = v0[529];
-    if (v1)
-    {
-        v2 = v0[527];
-        v3 = v0[528];
-        v4 = v0[788];
-        v0[529] = 0;
-        v5 = v2 + v1;
-        (*SF_DRAFT_PTR(uint32, 0x801168BCu)) = v4 + v5;
-        v0[527] = v5;
-        v0[528] = v3 + v1;
-        sub_800E5000(0);
-    }
+uint32 sub_800CB1FC(void)
+{
+    FUNCTION_MARKER(0x800CB1FC, "SCUS_942.40");
+    return sf_graphics_buffer_commit_native(0);
 }
 
 // FUNCTION_MARKER 0x800DCB1Cu 0x800dcb1c
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_800DCB1C(uint32 a1, uint32 a2, uint32 a3)
+sint32 sub_800DCB1C(uint32 first, uint32 second, uint32 output)
 {
-    _WORD *native_a1 = SF_DRAFT_PTR(_WORD, a1);
-    _DWORD *native_a2 = SF_DRAFT_PTR(_DWORD, a2);
-    _DWORD *native_a3 = SF_DRAFT_PTR(_DWORD, a3);
-    FUNCTION_MARKER(0x800DCB1Cu, "SCUS_942.40");
-    int result;
-    uint32 matrix[8];
-    sub_800DB9E0(sf_draft_guest_address(native_a1), sf_draft_guest_address(native_a2), sf_draft_guest_address(matrix));
-    *native_a3 = (sint32)((sint16 *)matrix)[1];
-    native_a3[1] = (sint32)((sint16 *)matrix)[4];
-    result = 0;
-    native_a3[2] = (sint32)((sint16 *)matrix)[7];
-    return result;
+    FUNCTION_MARKER(0x800DCB1C, "SCUS_942.40");
+    MATRIX matrix;
+    sf_relative_rotation_guest_native(first, second, &matrix);
+    w_u32(output, (sint32)matrix.m[0][1]);
+    w_u32(output + 4, (sint32)matrix.m[1][1]);
+    w_u32(output + 8, (sint32)matrix.m[2][1]);
+    return 0;
 }
 
 // FUNCTION_MARKER 0x80049DCCu 0x80049dcc
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_80049DCC(void)
+void sub_80049DCC(void)
 {
+    uint32 node, body, descriptor;
     FUNCTION_MARKER(0x80049DCCu, "SCUS_942.40");
-    int v0 = SF_DRAFT_GP;
-    int i;
-    int result;
-    int v3;
-
-    for (i = *SF_DRAFT_PTR(_DWORD, (v0 + 876)); i; i = *SF_DRAFT_PTR(_DWORD, (v3 + 420)))
+    node = r_u32(0x80115FD4u);
+    while (node)
     {
-        result = *SF_DRAFT_PTR(_DWORD, (i + 16));
-        v3 = *SF_DRAFT_PTR(_DWORD, (i + 12));
-        if (result)
-            result = sub_8004A55C(i, *SF_DRAFT_PTR(_DWORD, (i + 12)));
+        descriptor = r_u32(node + 16u);
+        body = r_u32(node + 12u);
+        if (descriptor)
+            sub_8004A55C(node, body);
+        node = r_u32(body + 420u);
     }
-    return result;
 }
 
 // FUNCTION_MARKER 0x800E1244u 0x800e1244
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 sint32 sub_800E1244(uint32 a1, sint32 a2, uint32 a3)
 {
-    int *native_a1 = SF_DRAFT_PTR(int, a1);
-    _WORD *native_a3 = SF_DRAFT_PTR(_WORD, a3);
-    FUNCTION_MARKER(0x800E1244u, "SCUS_942.40");
-    int v6[4];
-
-    sub_800C720C(sf_draft_guest_address(native_a1), sf_draft_guest_address(v6));
-    sub_800E1088(sf_draft_guest_address(v6), a2, sf_draft_guest_address(native_a3));
+    sint32 normalized[3];
+    FUNCTION_MARKER(0x800E1244, "SCUS_942.40");
+    sf_vector_normalize_guest_output_native(a1, normalized);
+    sf_direction_twisted_basis_native(normalized, a2, a3);
     return 1;
 }
 
@@ -143,33 +148,27 @@ sint32 sub_800E1244(uint32 a1, sint32 a2, uint32 a3)
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 sint32 sub_8008B564(void)
 {
-    FUNCTION_MARKER(0x8008B564u, "SCUS_942.40");
-    int result;
-    uint32 owner[3] = {0u, 0u, 0x80128DC0u};
-
-    if ((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)))
-        sub_8008B3B4((*SF_DRAFT_PTR(uint32, 0x80116B9Cu)));
-    result = (unsigned int)(*SF_DRAFT_PTR(uint32, 0x80128DE8u)) > 0x80000000;
-    if ((unsigned int)(*SF_DRAFT_PTR(uint32, 0x80128DE8u)) > 0x80000000)
-    {
-        return sub_8008B3B4(sf_draft_guest_address(owner));
-    }
-    return result;
+    FUNCTION_MARKER(0x8008B564, "SCUS_942.40");
+    uint32 actor = r_u32(0x80116B9C);
+    uint32 enabled;
+    if (actor)
+        sub_8008B3B4(actor);
+    enabled = r_u32(0x80128DE8) > 0x80000000;
+    if (enabled)
+        return sf_geometry_flip_model(0x80128DC0, 1);
+    return enabled;
 }
 
 // FUNCTION_MARKER 0x80063B10u 0x80063b10
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 sint32 sub_80063B10(sint32 a1)
 {
+    uint32 value;
     FUNCTION_MARKER(0x80063B10u, "SCUS_942.40");
-    __int16 v2;
-    __int16 v3;
-
-    v2 = sub_80076380();
-    v3 = v2;
-    if ((*SF_DRAFT_PTR(_BYTE, (a1 + 11)) & 0x20) != 0)
-        return (__int16)(2 * v2);
-    return v3;
+    value = (uint32)sub_80076380();
+    if (r_u8((uint32)a1 + 11u) & 0x20u)
+        value <<= 1;
+    return (sint16)value;
 }
 
 // FUNCTION_MARKER 0x800173A0u 0x800173a0
@@ -191,22 +190,35 @@ void sub_800173A0(uint32 flag_address, uint32 context_slot)
 sint32 sub_80073D88(sint32 a1, sint32 a2, sint32 a3, sint8 a4, sint8 a9)
 {
     FUNCTION_MARKER(0x80073D88u, "SCUS_942.40");
+    uint32 model;
+    uint8 flags;
     if (a4)
-        *SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (a1 + 8)) + 11)) |= 2u;
+    {
+        model = r_u32((uint32)a1 + 8u);
+        flags = r_u8(model + 11u);
+        w_u8(model + 11u, flags | 2u);
+    }
     if (a9)
-        *SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (a1 + 8)) + 11)) |= 4u;
+    {
+        model = r_u32((uint32)a1 + 8u);
+        flags = r_u8(model + 11u);
+        w_u8(model + 11u, flags | 4u);
+    }
     return 1;
 }
 
 // FUNCTION_MARKER 0x800C7B20u 0x800c7b20
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_800C7B20(sint32 a1, sint32 a2)
+sint32 sub_800C7B20(uint32 owner, uint32 object)
 {
-    FUNCTION_MARKER(0x800C7B20u, "SCUS_942.40");
-    if (*SF_DRAFT_PTR(int, (a1 + 20)) > 0)
-        *SF_DRAFT_PTR(_DWORD, (a2 + 40)) = 0;
+    FUNCTION_MARKER(0x800C7B20, "SCUS_942.40");
+    if (r_s32(owner + 20) > 0)
+        w_u32(object + 40, 0);
     else
-        *SF_DRAFT_PTR(_DWORD, (a2 + 40)) = sub_800DE5E0(a1 + 144, a2);
+    {
+        uint32 node = sub_800DE5E0(owner + 144, object);
+        w_u32(object + 40, node);
+    }
     return 0;
 }
 
@@ -215,120 +227,93 @@ sint32 sub_800C7B20(sint32 a1, sint32 a2)
 sint32 sub_8006C7CC(void)
 {
     FUNCTION_MARKER(0x8006C7CCu, "SCUS_942.40");
-    int result;
-
     sub_800C6058();
     sub_800C5ED4();
     sub_80082EC0();
-    (*SF_DRAFT_PTR(uint32, 0x80128DA0u)) = -1;
-    result = -1;
-    (*SF_DRAFT_PTR(uint16, 0x80128DA8u)) = -1;
-    (*SF_DRAFT_PTR(uint16, 0x80128DA4u)) = -1;
-    (*SF_DRAFT_PTR(uint16, 0x80128DA6u)) = -1;
-    return result;
+    w_u32(0x80128DA0u, 0xFFFFFFFFu);
+    w_u16(0x80128DA8u, 0xFFFFu);
+    w_u16(0x80128DA4u, 0xFFFFu);
+    w_u16(0x80128DA6u, 0xFFFFu);
+    return -1;
 }
 
 // FUNCTION_MARKER 0x800CCC8Cu 0x800ccc8c
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_800CCC8C(sint32 a1, sint32 a2, sint32 a3)
+sint32 sub_800CCC8C(uint32 object, sint32 ticks, uint32 colour)
 {
-    FUNCTION_MARKER(0x800CCC8Cu, "SCUS_942.40");
-    int result;
-
-    sub_800CCC08(a1, a2);
-    result = *SF_DRAFT_PTR(_DWORD, (a1 + 16));
-    *SF_DRAFT_PTR(_DWORD, (result + 28)) = a3 & 0xFFFFFF;
-    return result;
+    FUNCTION_MARKER(0x800CCC8C, "SCUS_942.40");
+    sub_800CCC08(object, ticks);
+    uint32 metadata = r_u32(object + 16);
+    w_u32(metadata + 28, colour & 0xFFFFFF);
+    return metadata;
 }
 
 // FUNCTION_MARKER 0x80040154u 0x80040154
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
 void sub_80040154(sint16 a1, sint16 a2, sint32 a3)
 {
-    FUNCTION_MARKER(0x80040154u, "SCUS_942.40");
-    _DWORD *v3 = SF_DRAFT_PTR(_DWORD, SF_DRAFT_GP);
-
-    v3[653] = a1;
-    v3[654] = a2;
-    v3[655] = a3;
-    sub_80016834((int)0x800212E4u, 20, (int)0x80040128u);
+    FUNCTION_MARKER(0x80040154, "SCUS_942.40");
+    w_u32(0x8011669C, (uint32)(sint32)a1);
+    w_u32(0x801166A0, (uint32)(sint32)a2);
+    w_u32(0x801166A4, (uint32)a3);
+    sub_80016834(0x800212E4, 20, 0x80040128, 0);
 }
 
 // FUNCTION_MARKER 0x80034734u 0x80034734
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_80034734(sint32 a1)
+sint32 sub_80034734(sint32 mode)
 {
+    uint32 index, record;
     FUNCTION_MARKER(0x80034734u, "SCUS_942.40");
-    unsigned int v1;
-    int v2;
-    int *v3;
-    int *v4;
-    BOOL result;
-
-    v1 = 9;
-    v2 = 96 * a1;
-    v3 = SF_DRAFT_PTR(int, 0x80128F68u);
-    do
+    record = 0x80128F68u + 384u * (uint32)mode;
+    for (index = 9u; index < 16u; ++index)
     {
-        v4 = &v3[v2];
-        ++v1;
-        *v4 = 0;
-        v4[1] = 0;
-        *((_BYTE *)v4 + 8) = 0;
-        v4[3] = 0;
-        *((_WORD *)v4 + 10) = 0;
-        result = v1 < 0x10;
-        v3 += 6;
-    } while (v1 < 0x10);
-    return result;
+        w_u32(record, 0u);
+        w_u32(record + 4u, 0u);
+        w_u8(record + 8u, 0u);
+        w_u32(record + 12u, 0u);
+        w_u16(record + 20u, 0u);
+        record += 24u;
+    }
+    return 0;
 }
 
-// FUNCTION_MARKER 0x80084DD0u 0x80084dd0
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-uint32 sub_80084DD0(uint8 a1, sint8 a2, sint8 a3, sint8 a4)
+uint32 sub_80084DD0(uint8 window, uint8 red, uint8 green, uint8 blue)
 {
-    FUNCTION_MARKER(0x80084DD0u, "SCUS_942.40");
-    uint32 result = a1 < 7u ? 0x80120EF8u + 20u * (uint32)a1 : 0u;
-    if (result)
+    uint32 result;
+    FUNCTION_MARKER(0x80084DD0, "SCUS_942.40");
+    result = window < 7 ? 0x80120EF8 + 20 * window : 0;
+    if (result != 0)
     {
-        w_u8(result + 4u, (uint8)a2);
-        w_u8(result + 5u, (uint8)a3);
-        w_u8(result + 6u, (uint8)a4);
+        w_u8(result + 4, red);
+        w_u8(result + 5, green);
+        w_u8(result + 6, blue);
     }
     return result;
 }
 
 // FUNCTION_MARKER 0x800CB6DCu 0x800cb6dc
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_800CB6DC(sint32 a1, sint32 a2)
+sint32 sub_800CB6DC(uint32 object, sint32 identity)
 {
-    FUNCTION_MARKER(0x800CB6DCu, "SCUS_942.40");
-    _DWORD *v2;
-    int result;
-
-    v2 = SF_DRAFT_PTR(_DWORD, r_u32((a1 + 32)));
-    for (result = 0; v2; result = 0)
+    FUNCTION_MARKER(0x800CB6DC, "SCUS_942.40");
+    uint32 node = r_u32(object + 32);
+    while (node)
     {
-        result = *v2;
-        if (a2 < 0)
-            break;
-        result = *v2;
-        if (*SF_DRAFT_PTR(__int16, (*v2 + 4)) == a2)
-            break;
-        v2 = SF_DRAFT_PTR(_DWORD, v2[2]);
+        uint32 payload = r_u32(node);
+        if (identity < 0 || r_s16(payload + 4) == identity)
+            return payload;
+        node = r_u32(node + 8);
     }
-    return result;
+    return 0;
 }
 
 // FUNCTION_MARKER 0x800C3A8Cu 0x800c3a8c
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_800C3A8C(sint16 a1)
+sint32 sub_800C3A8C(sint16 stereo)
 {
-    FUNCTION_MARKER(0x800C3A8Cu, "SCUS_942.40");
-    int v1 = SF_DRAFT_GP;
-
-    *SF_DRAFT_PTR(_WORD, (v1 + 1880)) = a1;
-    if (a1 == 1)
+    FUNCTION_MARKER(0x800C3A8C, "SCUS_942.40");
+    w_u16(0x801163C0, stereo);
+    if (stereo == 1)
         sub_800FDB84();
     else
         sub_800FDB74();
@@ -337,118 +322,117 @@ sint32 sub_800C3A8C(sint16 a1)
 
 // FUNCTION_MARKER 0x800C2EE0u 0x800c2ee0
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-uint32 sub_800C2EE0(sint32 a1)
+uint32 sub_800C2EE0(sint32 identity)
 {
-    uint32 index, bank;
-    FUNCTION_MARKER(0x800C2EE0u, "SCUS_942.40");
-    for (index = 0u; index < 16u; ++index)
+    FUNCTION_MARKER(0x800C2EE0, "SCUS_942.40");
+    for (uint32 index = 0; index < 16; ++index)
     {
-        bank = r_u32(0x801311B0u + 4u * index);
-        if (bank != 0u && r_u32(bank) == (uint32)a1)
-            return bank;
+        uint32 resource = r_u32(0x801311B0 + index * 4);
+        if (resource && r_s32(resource) == identity)
+            return resource;
     }
-    return 0u;
+    return 0;
 }
 
 // FUNCTION_MARKER 0x800E0D14u 0x800e0d14
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_800E0D14(uint32 a1, uint32 a2)
+sint32 sub_800E0D14(uint32 vector, uint32 output)
 {
-    _DWORD *native_a1 = SF_DRAFT_PTR(_DWORD, a1);
-    _DWORD *native_a2 = SF_DRAFT_PTR(_DWORD, a2);
     FUNCTION_MARKER(0x800E0D14u, "SCUS_942.40");
-    *native_a2 = sub_800EC124(*native_a1, native_a1[2]);
+    sint32 x = r_s32(vector);
+    sint32 z = r_s32(vector + 8u);
+    w_u32(output, ratan2(x, z));
     return 0;
 }
 
-// FUNCTION_MARKER 0x8004C70Cu 0x8004c70c
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_8004C70C(uint32 a1, sint32 a2, sint32 a3)
+static sint32 sf_effect_velocity_values(uint32 a1, const uint32 *velocity, sint32 a2, sint32 a3)
 {
-    _DWORD *native_a1 = SF_DRAFT_PTR(_DWORD, a1);
-    FUNCTION_MARKER(0x8004C70Cu, "SCUS_942.40");
-    int v3 = SF_DRAFT_GP;
-    int v4;
-    int result;
-
-    (*SF_DRAFT_PTR(uint32, 0x8011CE78u)) = *native_a1 - (a2 >> 1);
-    (*SF_DRAFT_PTR(uint32, 0x8011CE7Cu)) = native_a1[1] - (a2 >> 1);
-    v4 = native_a1[2];
-    *SF_DRAFT_PTR(_DWORD, (v3 + 2748)) = a2 >> 8;
-    *SF_DRAFT_PTR(_DWORD, (v3 + 2752)) = a3;
-    result = v4 - (a2 >> 1);
-    (*SF_DRAFT_PTR(uint32, 0x8011CE80u)) = result;
-    return result;
+    uint32 coordinate, result;
+    sint32 half = a2 >> 1;
+    coordinate = (velocity ? velocity[0] : r_u32(a1));
+    w_u32(0x8011CE78, coordinate - (uint32)half);
+    coordinate = (velocity ? velocity[1] : r_u32(a1 + 4));
+    w_u32(0x8011CE7C, coordinate - (uint32)half);
+    coordinate = (velocity ? velocity[2] : r_u32(a1 + 8));
+    w_u32(0x80116724, a2 >> 8);
+    w_u32(0x80116728, a3);
+    result = coordinate - (uint32)half;
+    w_u32(0x8011CE80, result);
+    return (sint32)result;
 }
 
-// FUNCTION_MARKER 0x80016A14u 0x80016a14
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_80016A14(sint32 a1)
+sint32 sub_8004C70C(uint32 a1, sint32 a2, sint32 a3)
 {
-    FUNCTION_MARKER(0x80016A14u, "SCUS_942.40");
-    int v1;
-    int v2;
+    FUNCTION_MARKER(0x8004C70Cu, "SCUS_942.40");
+    return sf_effect_velocity_values(a1, NULL, a2, a3);
+}
 
-    v1 = *SF_DRAFT_PTR(_DWORD, (76 * a1 + (*SF_DRAFT_PTR(uint32, 0x80115CCCu)) + 52));
-    v2 = 0;
-    if (v1)
-        return *SF_DRAFT_PTR(_DWORD, (v1 + 12)) != 0;
-    return v2;
+void sf_effect_velocity_native(const uint32 velocity[4], sint32 spread, sint32 mode)
+{
+    sf_effect_velocity_values(0, velocity, spread, mode);
+}
+
+sint32 sub_80016A14(sint32 identity)
+{
+    uint32 actor;
+    FUNCTION_MARKER(0x80016A14u, "SCUS_942.40");
+    actor = r_u32(r_u32(0x80115CCCu) + 76u * (uint32)identity + 52u);
+    if (actor == 0u)
+        return 0;
+    return r_u32(actor + 12u) != 0u;
 }
 
 // FUNCTION_MARKER 0x800DE5A0u 0x800de5a0
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_800DE5A0(uint32 a1, uint32 a2, sint32 a3)
+sint32 sub_800DE5A0(uint32 head, uint32 target, sint32 value)
 {
-    uint32 *native_a1 = SF_DRAFT_PTR(uint32, a1);
-    _DWORD *native_a2 = SF_DRAFT_PTR(_DWORD, a2);
-    FUNCTION_MARKER(0x800DE5A0u, "SCUS_942.40");
-    _DWORD *v3;
-    int result;
-
-    v3 = SF_DRAFT_PTR(uint32, *native_a1);
-    for (result = 0; v3; result = 0)
+    FUNCTION_MARKER(0x800DE5A0, "SCUS_942.40");
+    uint32 node = r_u32(head);
+    while (node)
     {
-        result = 1;
-        if (v3 == native_a2)
-            break;
-        result = 1;
-        if (*v3 == a3)
-            break;
-        v3 = SF_DRAFT_PTR(_DWORD, v3[2]);
+        if (node == target)
+            return 1;
+        if (r_u32(node) == (uint32)value)
+            return 1;
+        node = r_u32(node + 8);
     }
-    return result;
+    return 0;
 }
 
 // FUNCTION_MARKER 0x800CDA34u 0x800cda34
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_800CDA34(uint32 arg0)
+sint32 sub_800CDA34(uint32 callback)
 {
-    FUNCTION_MARKER(0x800CDA34u, "SCUS_942.40");
-    sub_800C8A9C((int)0x800CD824u, 0, (int)arg0);
-    return sub_800CD90C(arg0);
+    FUNCTION_MARKER(0x800CDA34, "SCUS_942.40");
+    sub_800C8A9C(0x800CD824, 0, callback);
+    return sub_800CD90C(callback);
 }
 
 // FUNCTION_MARKER 0x8004C354u 0x8004c354
-/* TODO Unverified semantic draft; resolve SDK and guest object adapters */
+static uint32 sf_effect_origin_values(uint32 a1, const uint32 *position)
+{
+    uint32 x, y, z, fourth;
+    w_u32(0x80116714u, 0u);
+    x = (position ? position[0] : r_u32(a1));
+    y = (position ? position[1] : r_u32(a1 + 4u));
+    z = (position ? position[2] : r_u32(a1 + 8u));
+    w_u32(0x8011CE48u, x);
+    w_u32(0x8011CE4Cu, y);
+    w_u32(0x8011CE50u, z);
+    fourth = (position ? position[3] : r_u32(a1 + 12u));
+    w_u32(0x8011CE54u, fourth);
+    return fourth;
+}
+
 sint32 sub_8004C354(uint32 a1)
 {
-    int *native_a1 = SF_DRAFT_PTR(int, a1);
     FUNCTION_MARKER(0x8004C354u, "SCUS_942.40");
-    int v1 = SF_DRAFT_GP;
-    int v2;
-    int v3;
-    int result;
+    return (sint32)sf_effect_origin_values(a1, NULL);
+}
 
-    *SF_DRAFT_PTR(_DWORD, (v1 + 2732)) = 0;
-    v2 = native_a1[1];
-    v3 = native_a1[2];
-    (*SF_DRAFT_PTR(uint32, 0x8011CE48u)) = *native_a1;
-    (*SF_DRAFT_PTR(uint32, 0x8011CE4Cu)) = v2;
-    (*SF_DRAFT_PTR(uint32, 0x8011CE50u)) = v3;
-    result = native_a1[3];
-    (*SF_DRAFT_PTR(uint32, 0x8011CE54u)) = result;
-    return result;
+uint32 sf_effect_origin_native(const uint32 position[4])
+{
+    return sf_effect_origin_values(0, position);
 }
 
 // FUNCTION_MARKER 0x800DC3D0u 0x800dc3d0
@@ -456,15 +440,11 @@ sint32 sub_8004C354(uint32 a1)
 sint32 sub_800DC3D0(sint32 a1, sint32 a2)
 {
     FUNCTION_MARKER(0x800DC3D0u, "SCUS_942.40");
-    int v2;
-    int v4;
-
-    v2 = *SF_DRAFT_PTR(_DWORD, (a1 + 32));
-    if (v2)
-        v4 = *SF_DRAFT_PTR(_DWORD, (v2 + 32));
-    else
-        v4 = 0;
-    return sub_800DC40C(a1, v4, a2);
+    uint32 parent = r_u32((uint32)a1 + 32u);
+    uint32 reference = 0u;
+    if (parent)
+        reference = r_u32(parent + 32u);
+    return sub_800DC40C((uint32)a1, reference, a2);
 }
 
 // FUNCTION_MARKER 0x800EFC84u 0x800efc84
@@ -481,45 +461,57 @@ sint32 sub_800EFC84(void)
 
 // FUNCTION_MARKER 0x80028F04u 0x80028f04
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_80028F04(uint32 a1, sint32 a2)
+sint32 sub_80028F04(uint32 state, sint32 value)
 {
-    uint8 *native_a1 = SF_DRAFT_PTR(uint8, a1);
     FUNCTION_MARKER(0x80028F04u, "SCUS_942.40");
-    unsigned int v2;
-    int v3;
-
-    v2 = *native_a1;
-    if (v2 < native_a1[1])
+    uint32 count = r_u8(state);
+    uint32 capacity = r_u8(state + 1u);
+    if (count < capacity)
     {
-        v3 = *((_DWORD *)native_a1 + 1);
-        ++*native_a1;
-        *SF_DRAFT_PTR(_DWORD, (4 * v2 + v3)) = a2;
+        uint32 storage = r_u32(state + 4u);
+        w_u8(state, count + 1u);
+        w_u32(storage + (count << 2), (uint32)value);
     }
     return 1;
 }
 
 // FUNCTION_MARKER 0x800223E0u 0x800223e0
 /* TODO Unverified semantic draft; resolve SDK and guest object adapters */
-sint32 sub_800223E0(sint32 a1, sint32 a2, sint8 a3)
+sint32 sub_800223E0(uint32 entity, sint32 scale, uint8 enabled)
 {
+    uint32 body;
     FUNCTION_MARKER(0x800223E0u, "SCUS_942.40");
-    int result;
-    int v4;
+    if (!entity)
+        return 0;
+    body = r_u32(entity + 12u);
+    if (!body)
+        return 0;
+    w_u32(body + 260u, (uint32)scale);
+    body = r_u32(entity + 12u);
+    w_u8(body + 257u, enabled);
+    return 1;
+}
 
-    result = 0;
-    if (a1)
-    {
-        v4 = *SF_DRAFT_PTR(_DWORD, (a1 + 12));
-        if (v4)
-        {
-            *SF_DRAFT_PTR(_DWORD, (v4 + 260)) = a2;
-            result = 1;
-            *SF_DRAFT_PTR(_BYTE, (*SF_DRAFT_PTR(_DWORD, (a1 + 12)) + 257)) = a3;
-        }
-        else
-        {
-            return 0;
-        }
-    }
-    return result;
+void sf_vector_heading_native(const uint32 vector[3], sint32 *heading)
+{
+    sint32 x, z;
+    x = (sint32)vector[0];
+    z = (sint32)vector[2];
+    *heading = sub_800EC124(x, z);
+}
+
+void sf_vector_heading_guest_native(uint32 vector, sint32 *heading)
+{
+    sint32 x = r_s32(vector);
+    sint32 z = r_s32(vector + 8);
+    *heading = ratan2(x, z);
+}
+
+void sf_model_column1_native(uint32 first, uint32 second, sint32 output[3])
+{
+    MATRIX matrix;
+    sf_relative_rotation_guest_native(first, second, &matrix);
+    output[0] = matrix.m[0][1];
+    output[1] = matrix.m[1][1];
+    output[2] = matrix.m[2][1];
 }

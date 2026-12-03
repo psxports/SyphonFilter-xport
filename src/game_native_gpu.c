@@ -1,7 +1,7 @@
 #include "game_draft.h"
+#include "batch.h"
 #include "psx_gpu.h"
 
-void sf_native_update_video(const DISPENV *display);
 uint32 sf_native_reset_callbacks(void);
 void sf_native_graphics_require_idle(void);
 
@@ -50,10 +50,21 @@ void sub_800E4F68(sint32 enabled)
     SetDispMask(enabled);
 }
 
-/* FUNCTION_MARKER: 800E5D28 */
+/* FUNCTION_MARKER: SCUS_942.40:800E57FC */
+uint32 sub_800E57FC(uint32 destination)
+{
+    FUNCTION_MARKER(0x800E57FC, "SCUS_942.40");
+    sf_gpu_bind_state();
+    GetDrawEnv((DRAWENV *)psx_addr(destination, sizeof(DRAWENV)));
+    return destination;
+}
+
+/* FUNCTION_MARKER: SCUS_942.40:800E5D28 */
 uint32 sub_800E5D28(uint32 destination)
 {
-    memcpy(sf_draft_guest_ptr(destination), sf_draft_guest_ptr(0x8010F484u), 20u);
+    FUNCTION_MARKER(0x800E5D28, "SCUS_942.40");
+    sf_gpu_bind_state();
+    gpu_get_display_env((DISPENV *)psx_addr(destination, sizeof(DISPENV)));
     return destination;
 }
 
@@ -65,12 +76,12 @@ uint32 sub_800E5664(uint32 environment)
     return environment;
 }
 
-/* FUNCTION_MARKER: 800E5830 */
 uint32 sub_800E5830(uint32 environment)
 {
-    DISPENV *display = SF_DRAFT_PTR(DISPENV, environment);
+    FUNCTION_MARKER(0x800E5830, "SCUS_942.40");
+    DISPENV *display = (DISPENV *)psx_addr(environment, sizeof(DISPENV));
     sf_gpu_bind_state();
     PutDispEnv(display);
-    sf_native_update_video(display);
+    sf_native_display_timing_update();
     return environment;
 }

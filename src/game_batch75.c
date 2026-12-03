@@ -5,7 +5,7 @@
 void sub_800C7940(sint32 value)
 {
     FUNCTION_MARKER(0x800C7940u, "SCUS_942.40.DEP");
-    w_u32(SF_DRAFT_GP + 0x80Cu, (uint32)value);
+    w_u32(0x80116474, value);
 }
 
 sint32 sub_800FF5A0(sint32 port, sint32 term, sint32 offset)
@@ -57,61 +57,40 @@ uint32 sub_800E4248(uint32 slot, uint32 callback)
 
 void sub_800F0704(void)
 {
-    uint32 sectors, source, i;
     FUNCTION_MARKER(0x800F0704u, "SCUS_942.40");
-    sectors = r_u32(0x8013D4B8u);
-    w_u32(0x8013773Cu, 0);
-    w_u32(0x80137714u, 0);
-    w_u32(0x80137710u, 0);
-    w_u32(0x80130150u, 0);
-    source = r_u32(0x8013C644u);
-    for (i = 0; i < sectors; ++i)
-        w_u32(source + 32u * i, 0);
-    w_u32(0x8012CA00u, 0);
-    w_u16(0x80128DF4u, 0);
-    w_u32(0x80128038u, 0);
     StClearRing();
 }
 
 void sub_800ED284(uint32 source, uint32 sectors)
 {
+    uint32 *ring = NULL;
     FUNCTION_MARKER(0x800ED284u, "SCUS_942.40");
-    w_u32(0x8013C644u, source);
-    w_u32(0x8013D4B8u, sectors);
-    StSetRing(SF_DRAFT_PTR(uint32, source), sectors);
-    sub_800F0704();
-}
-
-static void sf_stream_complete_callback(void)
-{
-    uint32 callback = r_u32(0x8012C8A4u);
-    if (callback)
-        sf_draft_call(callback, 0u, NULL);
-}
-
-static void sf_stream_limit_callback(void)
-{
-    uint32 callback = r_u32(0x8012C8ACu);
-    if (callback)
-        sf_draft_call(callback, 0u, NULL);
+    if (sectors > 0xFFFFFFFFu / 2048u || (sectors && !source))
+    {
+        SF_DEBUG_OUTPUT(fprintf(stderr, "Invalid stream ring %08X, sectors %u\n", source, sectors));
+        abort();
+    }
+    if (sectors)
+    {
+        ring = psx_addr(source, sectors * 2048u);
+        if (!ring)
+        {
+            SF_DEBUG_OUTPUT(fprintf(stderr, "Unmapped stream ring %08X, sectors %u\n", source, sectors));
+            abort();
+        }
+    }
+    StSetRing(ring, sectors);
 }
 
 void sub_800F08D4(uint32 mode, uint32 start_frame, uint32 end_frame, uint32 complete_callback, uint32 limit_callback)
 {
+    SF_STREAM_CALLBACK complete, limit;
     FUNCTION_MARKER(0x800F08D4u, "SCUS_942.40");
-    w_u32(0x8013C63Cu, 1);
-    w_u32(0x8012EE50u, start_frame);
-    w_u32(0x8013C5D0u, end_frame);
-    w_u32(0x8013C5ACu, 0);
-    w_u32(0x8012C8A4u, complete_callback);
-    w_u32(0x80128E44u, mode & 1u);
-    w_u32(0x8012FD68u, 0);
-    w_u32(0x8012E12Cu, 0);
-    w_u16(0x80128DF4u, 0);
-    w_u32(0x80128038u, 0);
-    w_u32(0x8012C8ACu, limit_callback);
+    complete = sf_stream_complete_callback_native(complete_callback);
+    limit = sf_stream_limit_callback_native(limit_callback);
     sf_native_cd_set_stream_owner(1u);
-    StSetStream(mode, start_frame, end_frame, complete_callback ? sf_stream_complete_callback : NULL, limit_callback ? sf_stream_limit_callback : NULL);
+    StSetStream(mode & 1u, start_frame, end_frame, complete, limit);
+    sf_native_cd_bind_ready_callback();
 }
 
 void sf_native_continuation_enter(void);
@@ -147,18 +126,6 @@ void sf_native_mdec_poll(void)
     sf_native_continuation_leave();
 }
 
-void sub_8013EC90(uint32 mode)
-{
-    FUNCTION_MARKER(0x8013EC90u, "MOVIE.OVL");
-    if (mode <= 1u)
-    {
-        sf_mdec_clear_completions();
-        DecDCTReset((sint32)mode);
-    }
-    else
-        sub_800EC914(SF_DRAFT_PTR(char, 0x8013D640u), (sint32)mode);
-}
-
 static void sf_mdec_output_callback(void)
 {
     uint32 callback = r_u32(0x8010F390u);
@@ -167,7 +134,7 @@ static void sf_mdec_output_callback(void)
         uint32 tail;
         if (sf_mdec_callback_count == 64u)
         {
-            fprintf(stderr, "MDEC completion queue overflow\n");
+            SF_DEBUG_OUTPUT(fprintf(stderr, "MDEC completion queue overflow\n"));
             abort();
         }
         tail = (sf_mdec_callback_head + sf_mdec_callback_count) % 64u;
@@ -176,23 +143,43 @@ static void sf_mdec_output_callback(void)
     }
 }
 
+static void sf_dma_dispatch_native(uint32 channel)
+{
+    uint32 callback = r_u32(0x8010F38Cu + channel * 4u);
+    if (callback)
+        sf_draft_call(callback, 0u, NULL);
+}
+
+static void sf_dma_0_native(void)
+{
+    sf_dma_dispatch_native(0u);
+}
+
+static void sf_dma_2_native(void)
+{
+    sf_dma_dispatch_native(2u);
+}
+
+static void sf_dma_5_native(void)
+{
+    sf_dma_dispatch_native(5u);
+}
+
+static void sf_dma_6_native(void)
+{
+    sf_dma_dispatch_native(6u);
+}
+
 uint32 sub_800E41E4(uint32 channel, uint32 callback)
 {
-    uint32 address, previous;
+    static const PsxInterruptCallback dispatch[7] = {sf_dma_0_native, sf_mdec_output_callback, sf_dma_2_native, sf_native_cd_dma_dispatch, sf_native_spu_dma_dispatch, sf_dma_5_native, sf_dma_6_native};
     FUNCTION_MARKER(0x800E41E4u, "SCUS_942.40");
-    if (channel != 1u)
+    if (channel >= 7u)
     {
-        fprintf(stderr, "TODO DMACallback: Unbound native channel %u adapter\n", channel);
+        SF_DEBUG_OUTPUT(fprintf(stderr, "SF: Invalid native DMA callback index %u\n", channel));
         abort();
     }
-    address = 0x8010F38Cu + 4u * channel;
-    previous = r_u32(address);
-    if (callback == previous)
-        return previous;
-    w_u32(address, callback);
-    /* Native MDEC callback ownership replaces hardware DICR enable bookkeeping */
-    DecDCToutCallback(callback ? sf_mdec_output_callback : NULL);
-    return previous;
+    return DMACallbackGuest(channel, 0x8010F38Cu + channel * 4u, callback, dispatch[channel]);
 }
 
 sint32 sub_800E8B2C(uint16 width, uint16 height)
@@ -304,41 +291,10 @@ sint32 sub_800F0654(uint32 mode)
     return sub_800ED5C0(27u, 0, 0);
 }
 
-uint32 sub_8013EB28(uint32 payload)
-{
-    uint32 *native_payload = SF_DRAFT_PTR(uint32, payload);
-    FUNCTION_MARKER(0x8013EB28u, "MOVIE.OVL");
-    return (uint32)DecDCTBufSize(native_payload);
-}
-
-sint32 sub_8013F180(uint32 payload, uint32 output, uint32 table)
-{
-    uint32 *native_payload = payload ? SF_DRAFT_PTR(uint32, payload) : NULL;
-    uint32 *native_output = SF_DRAFT_PTR(uint32, output);
-    uint16 *native_table = SF_DRAFT_PTR(uint16, table);
-    FUNCTION_MARKER(0x8013F180u, "MOVIE.OVL");
-    /* TODO Native decoder owns continuation state and chunk limit instead of guest mirrors */
-    return DecDCTvlc2(native_payload, native_output, native_table);
-}
-
 uint32 sub_800F0964(uint32 payload)
 {
     uint32 *native_payload = SF_DRAFT_PTR(uint32, payload);
     FUNCTION_MARKER(0x800F0964u, "SCUS_942.40");
     /* TODO Native ring owns header statuses and read index instead of guest mirrors */
     return StFreeRing(native_payload);
-}
-
-void sub_8013EB34(uint32 payload, sint32 mode)
-{
-    uint32 *native_payload = SF_DRAFT_PTR(uint32, payload);
-    FUNCTION_MARKER(0x8013EB34u, "MOVIE.OVL");
-    DecDCTin(native_payload, mode);
-}
-
-void sub_8013EBB0(uint32 output, sint32 words)
-{
-    uint32 *native_output = SF_DRAFT_PTR(uint32, output);
-    FUNCTION_MARKER(0x8013EBB0u, "MOVIE.OVL");
-    DecDCTout(native_output, words);
 }

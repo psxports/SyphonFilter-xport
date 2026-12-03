@@ -1,16 +1,21 @@
 #include "game_draft.h"
 
-void sub_80148CD4(sint32 selection)
+uint32 sub_80148CD4(sint32 selection)
 {
-    FUNCTION_MARKER(0x80148CD4u, "TITLE.OVL");
+    FUNCTION_MARKER(0x80148CD4u, "FULL.TITLE.OVL");
+    uint32 state, result;
+    sint32 count;
     if (selection == 1 && r_u32(0x8014A818u) != 0u)
         selection = (sint32)(2u - r_u32(0x8014A8F0u));
-    uint32 index = r_u32(0x8014A8B0u);
-    sint32 count = (sint32)r_u32(0x8014A8B4u + (index << 2));
-    if (selection < count && selection >= 0)
+    state = r_u32(0x8014A8B0u);
+    count = r_s32(0x8014A8B4u + (state << 2));
+    result = selection < count;
+    if (result != 0u && selection >= 0)
     {
-        if (r_u32(0x8014B468u) == 0u)
-            sub_8006BC98(5, 2u, 0, 0u);
-        w_u32(0x8014A8F0u, (uint32)selection);
+        result = r_u32(0x8014B468u);
+        if (result == 0u)
+            result = sub_8006BC98(5, 2u, 0, 0u);
+        w_u32(0x8014A8F0u, selection);
     }
+    return result;
 }

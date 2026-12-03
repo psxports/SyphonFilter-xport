@@ -6,7 +6,7 @@ sint32 sub_8014C500(uint8 embedded)
     uint32 base, header, name, list, objects, groups, parallel, row, value, second;
     uint32 index, entry, count;
     sint32 group_count, object_count, result;
-    FUNCTION_MARKER(0x8014C500u, "INIT.DEP.OVL");
+    FUNCTION_MARKER(0x8014C500u, "FULL.INIT.OVL");
     if (embedded != 0u)
     {
         header = r_u32(0x80116B94u);
@@ -17,19 +17,19 @@ sint32 sub_8014C500(uint8 embedded)
     else
     {
         name = r_u32(0x80102D1Cu + 4u * (uint32)(sint32)r_s16(0x80130C88u));
-        sub_800EC924(sf_draft_guest_address(filename), 0x8014C20Cu, name, name);
+        sf_sprintf_two_strings_native(filename, 0x8014C20Cu, name, name);
         sub_80015850(filename, 0x80116B18u, 0u);
         base = r_u32(0x80116B18u);
     }
     header = r_u32(0x80116B18u);
     count = r_u32(header + 4u);
-    object_count = (sint32)r_u32(header + 8u);
-    group_count = (sint32)r_u32(header + 12u);
+    object_count = r_s32(header + 8u);
+    group_count = r_s32(header + 12u);
     second = r_u32(header + 28u);
     list = base + r_u32(header + 16u);
     w_u32(0x801169A8u, count);
-    w_u32(0x80116A5Cu, (uint32)object_count);
-    w_u32(0x80116B14u, (uint32)group_count);
+    w_u32(0x80116A5Cu, object_count);
+    w_u32(0x80116B14u, group_count);
     w_u32(0x80116AB0u, second);
     w_u32(0x80116B98u, list);
     for (index = 0u; (sint32)index < group_count; ++index)
@@ -42,7 +42,7 @@ sint32 sub_8014C500(uint8 embedded)
     }
     header = r_u32(0x80116B18u);
     objects = base + r_u32(header + 20u);
-    object_count = (sint32)r_u32(0x80116A5Cu);
+    object_count = r_s32(0x80116A5Cu);
     w_u32(0x80115CCCu, objects);
     row = objects;
     for (index = 0u; (sint32)index < object_count; ++index)
@@ -54,11 +54,11 @@ sint32 sub_8014C500(uint8 embedded)
     }
     header = r_u32(0x80116B18u);
     value = base + r_u32(header + 24u);
-    group_count = (sint32)r_u32(header + 32u);
+    group_count = r_s32(header + 32u);
     w_u32(0x80116A30u, value);
     value = r_u32(header + 40u);
     w_u32(0x80116ADCu, 0u);
-    w_u32(0x80116A54u, (uint32)group_count);
+    w_u32(0x80116A54u, group_count);
     w_u32(0x80116B10u, base + value);
     if (group_count > 0)
         w_u32(0x80116ADCu, base + r_u32(header + 36u));
@@ -84,11 +84,11 @@ sint32 sub_8014C500(uint8 embedded)
                     ++entry;
                 } while (entry < count);
             }
-            group_count = (sint32)r_u32(0x80116A54u);
+            group_count = r_s32(0x80116A54u);
             ++index;
         } while ((sint32)index < group_count);
     }
-    result = (sint32)r_u32(0x801169A8u);
+    result = r_s32(0x801169A8u);
     if (result > 0)
     {
         objects = r_u32(0x80115CCCu);
