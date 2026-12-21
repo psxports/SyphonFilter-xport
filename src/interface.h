@@ -139,6 +139,7 @@ typedef struct
 } INTERFACE_METER;
 
 extern INTERFACE_METER interface_meter;
+sint8 interface_anchor(const void *visual);
 
 typedef struct
 {
@@ -254,6 +255,7 @@ typedef struct
 } INTERFACE_RETICLE;
 
 extern INTERFACE_RETICLE interface_reticle;
+const HD_CURSOR *interface_cursor_history(const void *visual);
 
 uintptr iDeleteTargetCursor(void);
 

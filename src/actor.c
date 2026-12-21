@@ -4646,6 +4646,7 @@ sint32 MovementGobjInitCAS(GAME_OBJECT *actor, sint32 turn_rate0, sint32 turn_ra
     (*character_slot)->aim_filter[3].u[2] = 0;
     (*character_slot)->ground_height = 0x80000001;
     (*character_slot)->shadow_valid = 0;
+    hd_effect_reset(&(*character_slot)->shadow_render);
     return 1;
 }
 
@@ -4817,6 +4818,7 @@ static uint32 movement_teleport(GAME_OBJECT *actor, const VEC3 *pos, const VEC3 
     request.twist = twist;
     MovementGobjReset(actor, &request);
     MovementGobjInitCAS(actor, 0, 0);
+    hd_animation_reset(actor->animation);
     return CollisionGobjBasicInit(actor, (sint32)0x80000001, -1, -1, -1, -1);
 }
 
@@ -6039,7 +6041,51 @@ sint32 MovementUpdateAfterDisplay(void)
 
 static LIST_NODE *shadow_requests;
 static RENDER_PRIMITIVE shadow_quads[6][4];
+static HD_EFFECT_HISTORY shadow_snapshots[6];
 static uint16 shadow_img[32][16];
+
+const HD_EFFECT_HISTORY *actor_shadow_render(const void *visual)
+{
+    for (uint32 i = 0; i < 6; ++i)
+    {
+        if (visual == &shadow_quads[i][0])
+        {
+            return &shadow_snapshots[i];
+        }
+    }
+    return NULL;
+}
+
+static void actor_shadow_capture(CHARACTER_MOVEMENT *character, RENDER_PRIMITIVE *quads, const VEC3 vertices[4])
+{
+    MATRIXF matrix;
+    for (uint32 row = 0; row < 3; ++row)
+    {
+        matrix.t[row] = character->shadow_matrix.t[row];
+        for (uint32 column = 0; column < 3; ++column)
+        {
+            matrix.m[row][column] = character->shadow_matrix.m[row][column] / 4096.0f;
+        }
+    }
+    static const uint8 order[4] = {0, 1, 3, 2};
+    VECTORF points[4];
+    for (uint32 i = 0; i < 4; ++i)
+    {
+        const VEC3 *source = &vertices[order[i]];
+        VECTORF local = {(sint32)source->u[0], (sint32)source->u[1], (sint32)source->u[2]};
+        RotTransf(&matrix, &local, &points[i]);
+        points[i].vy = -points[i].vy;
+    }
+    hd_quad_capture(&character->shadow_render, points, quads->packet.ft4.rgbc.rgbc);
+    for (uint32 i = 0; i < 6; ++i)
+    {
+        if (quads == &shadow_quads[i][0])
+        {
+            shadow_snapshots[i] = character->shadow_render;
+            break;
+        }
+    }
+}
 
 static const VEC4 shadow_bounds[2] = {
     {.u = {0u - 32u, 0, 0u - 16u, 0}},
@@ -6425,6 +6471,10 @@ static sint32 actor_shadow_project(GAME_OBJECT *actor, RENDER_PRIMITIVE quads[4]
         EGSDisplayTransformWorldToScreen(&vertices[idx], &scr[idx]);
     }
     actor_shadow_draw(quads, &scr_center, scr, count, rgb);
+    if (count == 4 && quads->node)
+    {
+        actor_shadow_capture(character, quads, vertices);
+    }
     return 1;
 }
 
@@ -6450,6 +6500,7 @@ uint32 ShadowInit(void)
     uint32 pix, opacity_q12;
     FUNCTION_MARKER(0x80093540, "SCUS_942.40");
     shadow_requests = NULL;
+    memset(shadow_snapshots, 0, sizeof(shadow_snapshots));
     for (shadow = 0; shadow < 6; ++shadow)
     {
         for (quad = 3; quad >= 0; --quad)

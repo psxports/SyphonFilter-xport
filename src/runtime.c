@@ -2,27 +2,29 @@
 
 #include "runtime.h"
 
-#include "menu.h"
+#include "events.h"
 #include "init.h"
 #include "interface.h"
-#include "events.h"
+#include "menu.h"
 
 #include "actor.h"
-#include "text.h"
-#include "graphics.h"
-#include "movie.h"
 #include "collision.h"
+#include "graphics.h"
 #include "mission.h"
+#include "movie.h"
 #include "psx.h"
+#include "text.h"
 
-#include "xport.h"
-#include "psx_spu.h"
 #include "psx_press.h"
+#include "psx_spu.h"
+#include "xport.h"
 
 #include "file.h"
-#include "system.h"
+#include "hd.h"
 #include "hmd.h"
+#include "psx_gpu.h"
 #include "render.h"
+#include "system.h"
 
 static uint32 EGSDeviceSetVideoType(uint32 mode);
 
@@ -45,6 +47,8 @@ static void MainLoop(void);
 
 static void cleanup(void)
 {
+    video_schedule(0);
+    hd_reset();
     watchdog_stop();
     xport_audio_shutdown();
     (void)psx_bios_vsync_exchange((PsxVsyncCallbacks){0});
@@ -130,6 +134,7 @@ static void MainLoop(void)
     char path[32];
     uint16 w, h;
     uint8 request;
+    HD_CLOCK clock = {0};
     game_update_clock = 0;
     player_demo.level_idx = 0;
     player_demo.active = 0;
@@ -143,137 +148,186 @@ initialize:
         SysInit(request);
     if (game_mode.cur == 2)
         goto transition;
+    hd_clock_reset(&clock, 3);
+    hd_capture(clock.generation);
     for (;;)
     {
         if (xport_isquit())
             return;
-        game_update_clock += 1;
-        EGSDeviceControllerPoll();
-        debug_flow_update();
-        switch (game_mode.cur)
+        uint32 frame_mode = game_mode.cur;
+        uint32 fields = (view_at(0)->flags & 2) ? 1 : (SysIsPaused() ? 2 : 3);
+        uint32 generation = clock.generation;
+        gpu_frame_begin();
+        video_schedule(1);
+        video_poll();
+        uint32 steps = hd_clock_begin(&clock, fields);
+        if (generation != clock.generation)
         {
-            case 3u:
-                if (movie_playback.active == 0)
-                    SysStopMovie();
-                else
-                    SysPostMessage(4, 5, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
-                break;
-            case 0u:
-            case 5u:
-                SysExecute();
-                {
-                    GAME_OBJECT *player = player_actor;
-                    game_session.updates += 1;
-                    MovementAddGobj(player);
-                }
-                break;
-            case 4u:
-                TitleExecute();
-                break;
-            case 7u:
-                menu_tick();
-                {
-                    uint32 mode = game_mode.cur;
-                    if (mode == 7)
-                        CheckStreamRequests(0);
-                    else
-                    {
-                        game_mode.cur = 0;
-                        StreamSynchronous();
-                        game_mode.cur = mode;
-                    }
-                }
-                break;
-            case 8u:
-                EGSDeviceControllerRead(&pad, 0);
-                {
-                    uint32 cross = 0;
-                    if (pad->status != 0xFF)
-                        cross = controller_button_mask(pad, 6);
-                    if (cross != 0 || player_demo.active != 0)
-                    {
-                        TextRemoveString(TextReplaceString(mission_loading_prompt_handle, "") & 0xFFFF);
-                        TextRemoveWindowNow(interface_control.text_window);
-                        InterfaceForceOff();
-                        mission_loading_prompt_handle = 0xFFFF;
-                        interface_control.text_window = 0xFF;
-                        EGSDisplayMalloc(memory_available());
-                        uint32 demo = player_demo.active;
-                        player_demo_clear();
-                        if (demo != 0)
-                        {
-                            uint32 level = ((sint16)level_metadata.selected_level);
-                            level_resource_path(path, sizeof(path), LEVEL_PATH_DEMO, (sint32)level);
-                            player_demo_load(path);
-                        }
-                        SysStatePop();
-                    }
-                    else
-                        TextUpdate();
-                    if ((game_update_clock & 15) == 0)
-                    {
-                        uint32 marker = mission_loading_prompt_handle;
-                        if (marker != 0xFFFF)
-                        {
-                            uint32 blink = (game_update_clock & 16) >> 4;
-                            TextSetStringIntensity(marker, 200 * blink & 0xFF, 200 * blink & 0xFF, 255 * blink & 0xFF);
-                        }
-                    }
-                }
-                break;
-            case 9u:
-                MovementRemoveGobj(player_actor);
-                view_at(3)->flags = (uint16)(view_at(3)->flags & 0xFFFE);
-                CheckStreamRequests(0);
-                transition_tick();
-                break;
-            default:
-                break;
+            hd_capture(clock.generation);
         }
-        uint32 dy = ((uint16)display_calibration.y);
-        uint32 dx = ((uint16)display_calibration.x);
-        if ((display_calibration.x < 0 ? -display_calibration.x : (sint32)display_calibration.x) >= 17 || ((sint16)dy < 0 ? -((sint16)dy) : (sint32)(sint16)dy) >= 17)
+        uint8 handoff = hd_begin(steps);
+        if (handoff)
         {
-            dy = 0;
-            dx = 0;
-            display_calibration.y = ((uint16)0);
-            display_calibration.x = ((uint16)0);
+            hd_reset();
         }
-        EGSDeviceGraphicsGetResolution(&w, &h);
-        uint32 sort_mode = game_mode.sort_mode;
-        gs_projection_center()[0] = (sint16)(uint16)(dx + (((sint16)w) >> 1));
-        uint32 mode = game_mode.cur;
-        gs_projection_center()[1] = (sint16)(uint16)(dy + (((sint16)h) >> 1));
-        if (sort_mode == mode)
+        for (uint32 step = 0; step < steps; ++step)
         {
-            uint32 paused = SysIsPaused() & 0xFF;
-            uint32 tick = 0x7FFFFFFF;
-            if (paused == 0)
-                tick = scene_update_clock;
-            EGSDisplaySort(paused == 0, tick);
-        }
-        else
-        {
-            EGSDisplayNoSort();
-            mode = game_mode.cur;
-            if (mode == 6)
-                SysStatePop();
-            else
-                game_mode.sort_mode = mode;
-            GAME_OBJECT *player = player_actor;
-            if (player != NULL)
+            hd_models_begin();
+            game_update_clock += 1;
+            EGSDeviceControllerPoll();
+            debug_flow_update();
+            switch (game_mode.cur)
             {
-                ANIMATION *anim = player->animation;
-                if (anim != NULL)
+                case 3u:
+                    if (movie_playback.active == 0)
+                        SysStopMovie();
+                    else
+                        SysPostMessage(4, 5, 0xFFFE, 0xFFFE, 0, 0, 0, 0);
+                    break;
+                case 0u:
+                case 5u:
+                    SysExecute();
+                    {
+                        GAME_OBJECT *player = player_actor;
+                        game_session.updates += 1;
+                        MovementAddGobj(player);
+                    }
+                    break;
+                case 4u:
+                    TitleExecute();
+                    break;
+                case 7u:
+                    menu_tick();
+                    {
+                        uint32 mode = game_mode.cur;
+                        if (mode == 7)
+                            CheckStreamRequests(0);
+                        else
+                        {
+                            game_mode.cur = 0;
+                            StreamSynchronous();
+                            game_mode.cur = mode;
+                        }
+                    }
+                    break;
+                case 8u:
+                    EGSDeviceControllerRead(&pad, 0);
+                    {
+                        uint32 cross = 0;
+                        if (pad->status != 0xFF)
+                            cross = controller_button_mask(pad, 6);
+                        if (cross != 0 || player_demo.active != 0)
+                        {
+                            TextRemoveString(TextReplaceString(mission_loading_prompt_handle, "") & 0xFFFF);
+                            TextRemoveWindowNow(interface_control.text_window);
+                            InterfaceForceOff();
+                            mission_loading_prompt_handle = 0xFFFF;
+                            interface_control.text_window = 0xFF;
+                            EGSDisplayMalloc(memory_available());
+                            uint32 demo = player_demo.active;
+                            player_demo_clear();
+                            if (demo != 0)
+                            {
+                                uint32 level = ((sint16)level_metadata.selected_level);
+                                level_resource_path(path, sizeof(path), LEVEL_PATH_DEMO, (sint32)level);
+                                player_demo_load(path);
+                            }
+                            SysStatePop();
+                        }
+                        else
+                            TextUpdate();
+                        if ((game_update_clock & 15) == 0)
+                        {
+                            uint32 marker = mission_loading_prompt_handle;
+                            if (marker != 0xFFFF)
+                            {
+                                uint32 blink = (game_update_clock & 16) >> 4;
+                                TextSetStringIntensity(marker, 200 * blink & 0xFF, 200 * blink & 0xFF, 255 * blink & 0xFF);
+                            }
+                        }
+                    }
+                    break;
+                case 9u:
+                    MovementRemoveGobj(player_actor);
+                    view_at(3)->flags = (uint16)(view_at(3)->flags & 0xFFFE);
+                    CheckStreamRequests(0);
+                    transition_tick();
+                    break;
+                default:
+                    break;
+            }
+            uint32 dy = ((uint16)display_calibration.y);
+            uint32 dx = ((uint16)display_calibration.x);
+            if ((display_calibration.x < 0 ? -display_calibration.x : (sint32)display_calibration.x) >= 17 || ((sint16)dy < 0 ? -((sint16)dy) : (sint32)(sint16)dy) >= 17)
+            {
+                dy = 0;
+                dx = 0;
+                display_calibration.y = ((uint16)0);
+                display_calibration.x = ((uint16)0);
+            }
+            EGSDeviceGraphicsGetResolution(&w, &h);
+            uint32 sort_mode = game_mode.sort_mode;
+            gs_projection_center()[0] = (sint16)(uint16)(dx + (((sint16)w) >> 1));
+            uint32 mode = game_mode.cur;
+            gs_projection_center()[1] = (sint16)(uint16)(dy + (((sint16)h) >> 1));
+            if (sort_mode == mode)
+            {
+                uint32 paused = SysIsPaused() & 0xFF;
+                uint32 tick = 0x7FFFFFFF;
+                if (paused == 0)
+                    tick = scene_update_clock;
+                EGSDisplaySort(paused == 0, tick);
+            }
+            else
+            {
+                EGSDisplayNoSort();
+                mode = game_mode.cur;
+                if (mode == 6)
+                    SysStatePop();
+                else
+                    game_mode.sort_mode = mode;
+                GAME_OBJECT *player = player_actor;
+                if (player != NULL)
                 {
-                    anim->faces = NULL;
-                    anim = player->animation;
-                    anim->flags[2] &= 0xFD;
+                    ANIMATION *anim = player->animation;
+                    if (anim != NULL)
+                    {
+                        anim->faces = NULL;
+                        anim = player->animation;
+                        anim->flags[2] &= 0xFD;
+                    }
                 }
             }
+            hd_capture(clock.generation);
+            hd_clock_commit(&clock);
+            if (game_mode.cur != frame_mode)
+            {
+                hd_clock_reset(&clock, fields);
+                hd_capture(clock.generation);
+                break;
+            }
         }
+        if (handoff)
+        {
+            hd_clock_reset(&clock, fields);
+            hd_capture(clock.generation);
+            if (gpu_get_raster())
+            {
+                // publish the completed draw page before returning to OG
+                gs_publish_display_buffer();
+            }
+        }
+        video_schedule(0);
+        gpu_frame_end();
+        if (!gpu_present())
+        {
+            abort();
+        }
+        hd_preview(hd_clock_phase(&clock));
         if (game_mode.cur == 2)
+        {
             goto transition;
+        }
     }
 transition:
     if (game_mode.requested == 2)
@@ -380,11 +434,11 @@ static void __do_global_dtors(void)
     /* the table count is zero on both entry paths */
 }
 
-#include "title.h"
-#include "sound.h"
-#include "player.h"
 #include "level.h"
+#include "player.h"
 #include "save.h"
+#include "sound.h"
+#include "title.h"
 
 static void game_mode_set(uint32 mode, sint32 init);
 
@@ -568,8 +622,8 @@ GAME_SESSION game_session;
 
 #include "chopper.h"
 
-#include "museum.h"
 #include "catacomb.h"
+#include "museum.h"
 #include "museum2.h"
 #include "psx_gpu.h"
 

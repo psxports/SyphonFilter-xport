@@ -439,12 +439,16 @@ static sint32 target_score_motion(GAME_OBJECT *actor)
         return (sint32)reply;
     }
     {
-        VEC4 velocity[2];
+        VEC4 velocity[2] = {0};
         uint32 axis;
         movement = target->movement;
-        for (axis = 0; axis < 4; ++axis)
+        // sf-target-motion-retired-velocity repair
+        if (movement)
         {
-            velocity[0].u[axis] = movement->translation.cur[2].u[axis];
+            for (axis = 0; axis < 4; ++axis)
+            {
+                velocity[0].u[axis] = movement->translation.cur[2].u[axis];
+            }
         }
         movement = actor->movement;
         for (axis = 0; axis < 4; ++axis)
@@ -987,11 +991,8 @@ sint32 TargetShoot(GAME_OBJECT *actor, uint8 enabled)
         (void)target_actor->animation->frame->world.m[0][2];
         (void)target_actor->animation->frame->world.m[1][2];
         (void)target_actor->animation->frame->world.m[2][2];
-        movement = target_actor->movement;
-        target_pos.u[0] = movement->translation.cur[0].u[0];
-        target_pos.u[1] = movement->translation.cur[0].u[1];
-        target_pos.u[2] = movement->translation.cur[0].u[2];
-        target_pos.u[3] = movement->translation.cur[0].u[3];
+        target_pos = (VEC4){0};
+        MovementGobjGetPosition(target_actor, &target_pos);
         if ((weapon_profile((32 * (uint32)(sint16)weapon_kind) >> 5)->flags >> 3 & 7) == 2)
             angle_valid = (uint8)TargetViewConeCheck(actor->identity, &origin.xyz, &dir, 32000, 2048, &target_pos.xyz);
     }

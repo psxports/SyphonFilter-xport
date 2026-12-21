@@ -11,6 +11,7 @@
 #include "render.h"
 #include "hmd.h"
 #include "lighting.h"
+#include "hd.h"
 
 #include "hmd.h"
 #include "render.h"
@@ -1056,6 +1057,10 @@ ANIMATION_CACHE_RESULT EGSDisplayHMDCache(ANIMATION *anim, sint32 acquire)
                     binding->owner = anim;
                     anim->parts = parts;
                     anim->rot = binding->rot;
+                    for (sint32 part_idx = 0; part_idx < anim->master->res->part_count; ++part_idx)
+                    {
+                        hd_frame_reset(parts[part_idx]);
+                    }
                     parts = binding->parts;
                     binding->damage_count = 0;
                     memset(binding->damage, 0, sizeof(binding->damage));
@@ -1722,6 +1727,10 @@ ANIMATION_RESOURCE *animation_terrain_bind(ANIMATION_TERRAIN_RESOURCE *terrain, 
     terrain->page_count = page_count;
     terrain->page_bytes = page_bytes;
     terrain->res.src = (GAME_FILE_BUFFER){(uint8 *)pages[0].data, page_bytes, page_bytes};
+    if (++terrain->res.geometry_version == 0)
+    {
+        terrain_res_fail("geometry version exhausted");
+    }
     return &terrain->res;
 }
 
@@ -1814,6 +1823,61 @@ uint32 animation_tex_metrics(const ANIMATION_RESOURCE *res, uint16 placement_ret
     return 0;
 }
 
+void animation_tex_filter(ANIMATION_RESOURCE *res)
+{
+    if (!res || res->kind != ANIMATION_RESOURCE_GMD)
+    {
+        return;
+    }
+    const GMD_FILE_HEADER *header = (const GMD_FILE_HEADER *)animation_res_file_span(res, 0, sizeof(*header), 4).data;
+    uint16 placement[6];
+    if (!header->polygon_count || animation_tex_metrics(res, placement))
+    {
+        return;
+    }
+    const GMD_FILE_POLYGON *polygons = (const GMD_FILE_POLYGON *)animation_res_file_span(res, sizeof(*header), header->polygon_count * sizeof(*polygons), 4).data;
+    if (!(polygons[0].uv0_texture & 0x00800000))
+    {
+        return;
+    }
+    uint32 page = polygons[0].uv0_texture >> 16 & 31;
+    if ((page & 15) < 6)
+    {
+        page += 6;
+    }
+    uint32 u = (placement[0] - (page & 15) * 64u) * 2u;
+    uint32 v = placement[1] - (page >= 16 ? 256u : 0u);
+    uint32 width = placement[2] * 2u, height = placement[3];
+    if (!width || !height || u + width > 256 || v + height > 256 || u > 255 || v > 255)
+    {
+        return;
+    }
+    // the glass shard image supplies the bounds; reject UVs outside that image
+    for (uint32 face = 0; face < header->polygon_count; ++face)
+    {
+        if (!(polygons[face].uv0_texture & 0x00800000))
+        {
+            return;
+        }
+        uint16 uv[3] = {(uint16)polygons[face].uv0_texture, (uint16)polygons[face].uv1_uv2, (uint16)(polygons[face].uv1_uv2 >> 16)};
+        for (uint32 corner = 0; corner < 3; ++corner)
+        {
+            uint32 x = uv[corner] & 255, y = uv[corner] >> 8;
+            if (x < u || x >= u + width || y < v || y >= v + height)
+            {
+                return;
+            }
+        }
+    }
+    uint16 origin = (uint16)(u | v << 8), size = (uint16)((width - 1) | (height - 1) << 8);
+    if (res->image_origin != origin || res->image_size != size)
+    {
+        res->image_origin = origin;
+        res->image_size = size;
+        ++res->geometry_version;
+    }
+}
+
 void animation_terrain_decode(ANIMATION_TERRAIN_RESOURCE *terrain)
 {
     if (!terrain)
@@ -1895,6 +1959,7 @@ void animation_terrain_decode(ANIMATION_TERRAIN_RESOURCE *terrain)
 
 void animation_terrain_res_release(void)
 {
+    hd_scene_release();
     for (uint32 idx = 0; idx < terrain_resource_count; ++idx)
     {
         free(terrain_resources[idx]->hotbox_storage);

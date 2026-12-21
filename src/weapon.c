@@ -340,6 +340,7 @@ intptr WeaponDrop(GAME_OBJECT *actor, uint8 place)
             slot->reference = weapon_sector_reference(sector);
             slot->frame.world = anim->frame->world;
             slot->frame.node = NULL;
+            hd_frame_reset(&slot->frame);
             anim->frame = &slot->frame;
             slot->frame.world.m[0][0] = 0;
             slot->frame.world.m[2][0] = 0;
@@ -401,6 +402,7 @@ intptr WeaponDrop(GAME_OBJECT *actor, uint8 place)
     slot->frame.world = actor->animation->parts[13]->world;
     slot->frame.world.t[1] = 0 - (actor->movement->floor_height + 40);
     slot->frame.node = NULL;
+    hd_frame_reset(&slot->frame);
     anim->depth_bias = 128;
     if ((uint32)actor->identity != player_actor_index)
     {

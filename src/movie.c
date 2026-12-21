@@ -25,6 +25,7 @@ typedef struct
 {
     MOVIE_IMAGES *images;
     XportFmvFrame frame;
+    MOVIE_BACKGROUND background;
     char path[260];
     sint32 x, y, end_frame;
     uint32 image, decoded;
@@ -39,6 +40,21 @@ static MOVIE_SESSION movie;
 void movie_reset(void)
 {
     movie_playback = (MOVIE_PLAYBACK){0};
+}
+
+uint8 movie_background(MOVIE_BACKGROUND *background)
+{
+    *background = (MOVIE_BACKGROUND){0};
+    if (!movie.images || movie.fullscreen)
+        return 0;
+    if (movie.cached && movie.background.image.w > 0 && movie.background.image.h > 0)
+    {
+        *background = movie.background;
+        return 1;
+    }
+    background->canvas = gs_get_draw_environment()->clip;
+    background->format = (uint8)display_configuration.colour_mode;
+    return 0;
 }
 
 static sint32 movie_path(const char *src, char dst[260])
@@ -133,6 +149,7 @@ static void movie_upload(void)
     const uint8 *img, *src;
     uint8 *dst;
     uint16 pix;
+    movie.background = (MOVIE_BACKGROUND){0};
     if (!movie.cached)
         return;
     const DRAWENV *draw = gs_get_draw_environment();
@@ -154,6 +171,10 @@ static void movie_upload(void)
     strips = w ? (w + 15u) / 16 : 1;
     format = display_configuration.colour_mode;
     strip_words = format == 1 ? 24 : 16;
+    movie.background = (MOVIE_BACKGROUND){
+        .canvas = draw->clip, .image = {rect.x, rect.y, (sint16)w, (sint16)h},
+             .format = (uint8)format
+    };
     rect.w = (sint16)strip_words;
     rect.h = (sint16)h;
     src_w = movie.frame.width;
@@ -243,6 +264,7 @@ sint32 movie_tick(void)
         presentation.controllers = 1;
         presentation.skip_buttons = PADRdown | PADstart;
         /* the shared player owns input edges, debounce and the event loop */
+        video_pause_for_movie();
 #if AP_WEB
         if (strcmp(movie.path, "DATA/SOL/989LOGO.STR") == 0 || strcmp(movie.path, "DATA/SOL/EIDETIC.STR") == 0)
         {

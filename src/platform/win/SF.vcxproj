@@ -123,6 +123,7 @@
     <ClCompile Include="..\..\text.c" />
     <ClCompile Include="..\..\interface.c" />
     <ClCompile Include="..\..\graphics.c" />
+    <ClCompile Include="..\..\hd.c" />
     <ClCompile Include="..\..\level.c" />
     <ClCompile Include="..\..\menu.c" />
     <ClCompile Include="..\..\object.c" />

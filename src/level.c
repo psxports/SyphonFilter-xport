@@ -892,6 +892,7 @@ void level_objects_load(const GAME_FILE_BUFFER *src, uint32 objects_offset, sint
         desc->parameters->effect = (uint16)(row->parameters[14] | row->parameters[15] << 8);
         memcpy(&desc->frame.world, &row->matrix, sizeof(MATRIX));
         desc->frame.node = NULL;
+        hd_frame_reset(&desc->frame);
     }
     level_objects_release();
     object_table = table;

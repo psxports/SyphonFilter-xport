@@ -350,6 +350,7 @@ sint32 NPCGobjInit(GAME_OBJECT *actor)
     FUNCTION_MARKER(0x8005805C, "SCUS_942.40");
     state = actor->state;
     actor->runtime_flags[2] = 2;
+    state->target_pending = 0;
     state->node = 255;
     state->node_request = 255;
     state->fire_ticks = 20;
@@ -875,10 +876,13 @@ movement:
                         remembered = 1;
                     else
                     {
-                        npc_move_dir.u[0] = target->movement->translation.cur[0].u[0] - npc_position_cache.actor.u[0];
-                        npc_move_dir.u[1] = target->movement->translation.cur[0].u[1] - npc_position_cache.actor.u[1];
+                        VEC4 position = {0};
+                        /* inactive targets retain their animation-frame position */
+                        MovementGobjGetPosition(target, &position);
+                        npc_move_dir.u[0] = position.u[0] - npc_position_cache.actor.u[0];
+                        npc_move_dir.u[1] = position.u[1] - npc_position_cache.actor.u[1];
                         actor_z = npc_position_cache.actor.u[2];
-                        target_z = target->movement->translation.cur[0].u[2];
+                        target_z = position.u[2];
                         npc_move_dir.u[1] = 0;
                         npc_move_dir.u[2] = target_z - actor_z;
                         GTEMath_VectorNormal(&npc_move_dir.xyz, &npc_move_dir.xyz);
@@ -981,6 +985,31 @@ finish_update:
     return (sint32)ParticleBreath(id);
 }
 
+static void npc_target_request(GAME_OBJECT *actor, sint16 target)
+{
+    if (actor->target)
+    {
+        actor->target->target_identity = target;
+        actor->state->target_pending = 0;
+    }
+    else
+    {
+        actor->state->target_request = target;
+        actor->state->target_pending = 1;
+    }
+}
+
+static void npc_target_restore(GAME_OBJECT *actor)
+{
+    if (actor->state->target_pending)
+    {
+        XASSERT(actor->target);
+        if (!actor->target)
+            abort();
+        npc_target_request(actor, actor->state->target_request);
+    }
+}
+
 static NPC_STATE *NPCInitSlot(GAME_OBJECT *actor, uint32 slot)
 {
     uint32 node_idx;
@@ -1004,6 +1033,7 @@ static NPC_STATE *NPCInitSlot(GAME_OBJECT *actor, uint32 slot)
     }
     actor->state->movement_slot = slot;
     TargetInitGobj(actor, npc_target_controls + slot, 2);
+    npc_target_restore(actor);
     actor->target->enabled = 1;
     actor->movement = &npc_movement_slots[slot].movement;
     MovementGobjInit(actor, 0, NULL, NULL, 0);
@@ -1592,7 +1622,7 @@ static sint32 npcRequestKneel(GAME_OBJECT *actor)
         if (((sint16)(uint16)level_definition_read_from(defs, type_idx).classification) == 92)
             return 0;
     }
-    if (grenade_effect_flags || state->flags & 0x10000 || actor->target->target_identity < 0)
+    if (grenade_effect_flags || state->flags & 0x10000 || !actor->target || actor->target->target_identity < 0)
         return 0;
     CASRequestAction(id, 10);
     state->kneel_ticks = 100;
@@ -2815,8 +2845,10 @@ sint32 NPCLosCheck(void)
         targeting->flags &= 0xFFFFFFEF;
         targeting = scheduled->target;
         targeting->flags &= 0xFFFFFFDF;
-        scheduled->state->sound_radius = 0;
         sector_state = scheduled->state;
+        if (!sector_state)
+            goto next_actor;
+        sector_state->sound_radius = 0;
         if ((sector_state->flags & 0x20) == 0)
             goto next_actor;
         if (sector_state->sighting_age >= 0x51)
@@ -2873,7 +2905,6 @@ static sint32 NPCViewConeCheck(GAME_OBJECT *actor)
     NPC_STATE *state;
     TARGET_CONTROL *targeting;
     LEVEL_OBJECT_DESCRIPTOR *object;
-    ACTOR_MOVEMENT *movement;
     VEC4 target_pos;
     sint32 cone = 0, distance, target_id, actor_id, radius, aperture;
     VEC3 dir;
@@ -2939,14 +2970,12 @@ static sint32 NPCViewConeCheck(GAME_OBJECT *actor)
         else
         {
             object = level_object_at(target_id);
-            dir.v[0] = object->actor->movement->translation.cur[0].u[0] - npc_position_cache.actor.u[0];
-            dir.v[1] = object->actor->movement->translation.cur[0].u[1] - npc_position_cache.actor.u[1];
-            dir.v[2] = object->actor->movement->translation.cur[0].u[2] - npc_position_cache.actor.u[2];
-            movement = object->actor->movement;
-            target_pos.u[0] = movement->translation.cur[0].u[0];
-            target_pos.u[1] = movement->translation.cur[0].u[1];
-            target_pos.u[2] = movement->translation.cur[0].u[2];
-            target_pos.u[3] = movement->translation.cur[0].u[3];
+            // sf-npc-view-cone-inactive-target-position repair
+            target_pos = (VEC4){0};
+            MovementGobjGetPosition(object->actor, &target_pos);
+            dir.v[0] = target_pos.u[0] - npc_position_cache.actor.u[0];
+            dir.v[1] = target_pos.u[1] - npc_position_cache.actor.u[1];
+            dir.v[2] = target_pos.u[2] - npc_position_cache.actor.u[2];
             have_target = 1;
         }
     }
@@ -5610,8 +5639,7 @@ void NPCInitHostageTaker(sint32 id)
     LEVEL_OBJECT_TABLE objects;
     GAME_OBJECT *actor;
     NPC_STATE *state;
-    TARGET_CONTROL *targeting;
-    ACTOR_MOVEMENT *movement;
+    VEC4 position;
     OBJECT_PARAMETERS *params;
     uint32 parent_id, actor_id;
     FUNCTION_MARKER(0x80056994, "SCUS_942.40");
@@ -5622,9 +5650,9 @@ void NPCInitHostageTaker(sint32 id)
         state->flags &= 0xFFFFFFEF;
         state = actor->state;
         state->flags &= 0xFFF7FFFF;
-        movement = actor->movement;
         actor_id = actor->identity;
-        NPCSound(5, &movement->translation.cur[0].xyz, 32000, (sint32)actor_id);
+        MovementGobjGetPosition(actor, &position);
+        NPCSound(5, &position.xyz, 32000, (sint32)actor_id);
     }
     else
     {
@@ -5636,8 +5664,7 @@ void NPCInitHostageTaker(sint32 id)
     actor->state->policy = 99;
     actor_id = actor->identity;
     objects = level_object_table();
-    targeting = actor->target;
-    targeting->target_identity = (sint16)(uint16)level_object_from(objects, actor_id)->reference_id;
+    npc_target_request(actor, (sint16)(uint16)level_object_from(objects, actor_id)->reference_id);
     for (;;)
     {
         actor_id = actor->identity;
@@ -6643,6 +6670,7 @@ void NPCSoundGobj(sint32 mode, sint32 id, const VEC3 *pos, sint32 radius)
     GAME_OBJECT *actor;
     NPC_STATE *state;
     sint32 player_id;
+    VEC4 position = {0};
     if (id < 0)
         return;
     objects = level_object_table();
@@ -6675,11 +6703,15 @@ void NPCSoundGobj(sint32 mode, sint32 id, const VEC3 *pos, sint32 radius)
         state = actor->state;
         if (!state)
             return;
-        if (state->flags & 1 && actor->target->target_identity != player_id)
+        if (state->flags & 1 && (!actor->target || actor->target->target_identity != player_id))
             return;
     }
     if (!pos)
-        pos = &actor->movement->translation.cur[0].xyz;
+    {
+        if (!MovementGobjGetPosition(actor, &position))
+            return;
+        pos = &position.xyz;
+    }
     NPCSound(mode, pos, radius, id);
 }
 
@@ -7292,6 +7324,7 @@ sint32 NPCPointIQ(GAME_OBJECT *actor, uint8 *graph)
     NPC_PATH_POINT *node, *cur_node;
     NPC_STATE *state;
     const VEC3 *goal;
+    VEC4 target_position = {0};
     uint32 i, distance;
     sint32 spacing = 0, cur, sel, exclude = -1, best_error;
     FUNCTION_MARKER(0x80059574, "SCUS_942.40");
@@ -7353,7 +7386,9 @@ sint32 NPCPointIQ(GAME_OBJECT *actor, uint8 *graph)
             else
             {
                 GAME_OBJECT *target = level_object_at(target_id)->actor;
-                goal = &target->movement->translation.cur[0].xyz;
+                if (!MovementGobjGetPosition(target, &target_position))
+                    return state->node;
+                goal = &target_position.xyz;
                 spacing = 32;
             }
         }

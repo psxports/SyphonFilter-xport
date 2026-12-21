@@ -133,6 +133,8 @@ struct NPC_STATE
     uint8 node_request, idle_ticks, attack_mode, fire_ticks;
     uint8 movement_slot, hit_ticks, sighting_age, voice_ticks;
     uint8 role, kneel_ticks, reaction_ticks, reload_ticks;
+    sint16 target_request;
+    uint8 target_pending;
 };
 
 sint32 npcSetLevelAlert(void);

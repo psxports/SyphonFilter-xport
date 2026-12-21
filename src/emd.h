@@ -38,6 +38,11 @@ typedef struct
     uint32 offset;
 } EMD_VERTEX_CURSOR;
 
+static inline uint32 emd_vertex_color(uint16 rgb, uint32 index)
+{
+    return index << 24 | (uint32)(rgb >> 7 & 0xF8) << 16 | (uint32)(rgb >> 2 & 0xF8) << 8 | (uint32)(rgb << 3 & 0xF8);
+}
+
 void emd_geometry_open(EMD_GEOMETRY_VIEW *view, ANIMATION_RESOURCE *res, uint32 idx);
 SVECTOR *emd_geometry_vertex(const EMD_GEOMETRY_VIEW *view, sint32 idx);
 
@@ -57,7 +62,7 @@ enum
     EMD_PROJECTED_VERTEX_CAPACITY = 77
 };
 
-typedef struct
+typedef struct EMD_PROJECTED_VERTEX
 {
     uint32 sxy;
     uint32 depth_flags;

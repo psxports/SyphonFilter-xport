@@ -338,6 +338,8 @@ extern const CAMERA_DEFAULTS sniper_camera_defaults;
 
 extern CAMERA_MANAGER camera_manager;
 
+uint8 camera_render_pose(const FRAME *frame, MATRIXF *matrix, VECTORF *velocity);
+
 sint32 CameraGetDisplay(CAMERA *camera, VIEW **view_ret);
 
 void SYSCameraInit(void);

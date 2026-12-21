@@ -19,4 +19,6 @@ uint32 PathSetupEX(GAME_OBJECT *actor, uint8 multiple);
 
 uint32 path_sync(GAME_OBJECT *leader, GAME_OBJECT *follower);
 
+uint8 path_render(const GAME_OBJECT *leader, const GAME_OBJECT *subject, VECTORF *point, VECTORF *velocity);
+
 #endif

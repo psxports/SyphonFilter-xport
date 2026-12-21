@@ -5,6 +5,8 @@
 #include "geometry.h"
 
 #include "animation.h"
+#include <math.h>
+#include "path.h"
 
 sint32 camera_collide(const VEC4 *pos, const VEC3 *delta, const VEC3 *look_dir, VEC4 *pos_ret)
 {
@@ -225,6 +227,87 @@ sint32 camera_collide(const VEC4 *pos, const VEC3 *delta, const VEC3 *look_dir, 
 #include "character.h"
 
 static uint32 camera_event_gate(uint8 *enabled, uint32 mode, const VEC4 *coords, CAMERA_EVENT *event);
+
+static VECTORF camera_path_offset(const GAME_OBJECT *actor, const VEC4 *offset, VECTORF point)
+{
+    const MATRIX *matrix = &actor->animation->frame->world;
+    const float local[3] = {(float)offset->v[0], -(float)offset->v[1], (float)offset->v[2]};
+    float position[3] = {point.vx, -point.vy, point.vz};
+    for (uint32 row = 0; row < 3; ++row)
+    {
+        for (uint32 column = 0; column < 3; ++column)
+        {
+            position[row] += matrix->m[row][column] / 4096.0f * local[column];
+        }
+    }
+    return (VECTORF){position[0], position[1], position[2]};
+}
+
+uint8 camera_render_pose(const FRAME *frame, MATRIXF *matrix, VECTORF *velocity)
+{
+    const CAMERA *camera = &game_camera;
+    if (!camera->view || camera->view->frame != frame || camera->desc != &game_camera_desc || !camera->channels[0].format || !camera->channels[2].format)
+    {
+        return 0;
+    }
+    float x = (float)camera->channels[2].input.pos.v[0] - (float)camera->channels[0].input.pos.v[0];
+    float y = (float)camera->channels[0].input.pos.v[1] - (float)camera->channels[2].input.pos.v[1];
+    float z = (float)camera->channels[2].input.pos.v[2] - (float)camera->channels[0].input.pos.v[2];
+    VECTORF eye = {(float)frame->world.t[0], (float)frame->world.t[1], (float)frame->world.t[2]};
+    uint8 path = 0;
+    *velocity = (VECTORF){0};
+    if (script_camera_active && camera_control.mode == 11)
+    {
+        const GAME_OBJECT *leader = camera_control.subject[0], *watch = camera_control.subject[1];
+        VECTORF point, motion;
+        if (path_render(leader, leader, &point, &motion))
+        {
+            eye = camera_path_offset(leader, &camera->lead.offset, point);
+            eye.vx += frame->world.t[0] - (float)camera->channels[3].input.pos.v[0];
+            eye.vy += frame->world.t[1] + (float)camera->channels[3].input.pos.v[1];
+            eye.vz += frame->world.t[2] - (float)camera->channels[3].input.pos.v[2];
+            *velocity = (VECTORF){motion.vx, -motion.vy, motion.vz};
+            path = 1;
+            if (watch != leader && path_render(leader, watch, &point, &motion))
+            {
+                VECTORF target = camera_path_offset(watch, &camera->watch.offset, point);
+                x = target.vx - eye.vx;
+                y = target.vy - eye.vy;
+                z = target.vz - eye.vz;
+            }
+        }
+    }
+    float horizontal = sqrtf(x * x + z * z);
+    if (horizontal < 0.000001f && fabsf(y) < 0.000001f)
+    {
+        return 0;
+    }
+    float yaw = atan2f(x, z), pitch = atan2f(y, horizontal);
+    float sy = sinf(yaw), cy = cosf(yaw), sp = sinf(pitch), cp = cosf(pitch);
+    const float basis[3][3] = {
+        {cy,  -sy * sp, sy * cp},
+        {0,   cp,       sp     },
+        {-sy, -cy * sp, cy * cp},
+    };
+    for (uint32 column = 0; column < 3; ++column)
+    {
+        float scale = 0.0f;
+        for (uint32 row = 0; row < 3; ++row)
+        {
+            float value = frame->world.m[row][column] / 4096.0f;
+            scale += value * value;
+        }
+        scale = sqrtf(scale);
+        for (uint32 row = 0; row < 3; ++row)
+        {
+            matrix->m[row][column] = basis[row][column] * scale;
+        }
+        const float position[3] = {eye.vx, eye.vy, eye.vz};
+        matrix->t[column] = position[column];
+    }
+    return path ? 2 : 1;
+}
+
 static sint32 GameCameraSetModeDefault(uint8 enabled, GAME_OBJECT *actor, sint8 cut);
 static sint32 camera_activate(sint32 mode, sint32 unused, sint8 cut);
 static sint32 GameCameraSetModeFixedDirection(uint8 enabled, GAME_OBJECT *actor, sint8 cut);
@@ -3817,7 +3900,10 @@ static uint32 game_camera_update(CAMERA *unused)
     VEC4 pos;
     FUNCTION_MARKER(0x8001EE00, "SCUS_942.40");
     if (camera_control.cut == 1)
+    {
+        hd_reset();
         camera_update_sequence();
+    }
     else
     {
         camera_update_angles();

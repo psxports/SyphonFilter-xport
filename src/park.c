@@ -995,6 +995,7 @@ uint32 ParticleDisplayRain(PARTICLE_EFFECT *rain)
         uint32 parity = idx & 1;
         if ((sint32)parity >= particle->life)
         {
+            hd_effect_reset(&particle->render);
             uint32 rand_x = randPSX();
             particle->position.u[1] = 0 - actor_y - ((idx & 31) - 260);
             particle->position.u[0] = anchor_x + (rand_x & 1023) - 511;
@@ -1006,16 +1007,28 @@ uint32 ParticleDisplayRain(PARTICLE_EFFECT *rain)
         }
         uint32 x = particle->position.u[0];
         if ((sint32)x < (sint32)(anchor_x - 511))
+        {
+            hd_effect_reset(&particle->render);
             particle->position.u[0] = x + 1023;
+        }
         x = particle->position.u[0];
         if ((sint32)(anchor_x + 511) < (sint32)x)
+        {
+            hd_effect_reset(&particle->render);
             particle->position.u[0] = x - 1023;
+        }
         uint32 z = particle->position.u[2];
         if ((sint32)z < (sint32)(anchor_z - 511))
+        {
+            hd_effect_reset(&particle->render);
             particle->position.u[2] = z + 1023;
+        }
         z = particle->position.u[2];
         if ((sint32)(anchor_z + 511) < (sint32)z)
+        {
+            hd_effect_reset(&particle->render);
             particle->position.u[2] = z - 1023;
+        }
         VEC3 prev_pos;
         prev_pos.u[0] = particle->position.u[0];
         prev_pos.u[1] = particle->position.u[1];
@@ -1051,6 +1064,7 @@ uint32 ParticleDisplayRain(PARTICLE_EFFECT *rain)
                     {
                         particle->visual.primitive.packet.line_g.p[0].xy.xy = (proj.u[0] & 0xFFFF) - (proj.u[1] << 16);
                         park_particle_fade(particle, rain, proj.u[2]);
+                        particle_line_capture(particle, &particle->position.xyz, &prev_pos, NULL);
                     }
                 }
             }
@@ -1088,6 +1102,11 @@ uint32 ParticleDisplayRain(PARTICLE_EFFECT *rain)
                     particle->visual.primitive.packet.line_g.p[0].xy.xy = (proj.u[0] - half_width & 0xFFFF) - (proj.u[1] << 16);
                     particle->visual.primitive.packet.line_g.p[1].xy.xy = (proj.u[0] + half_width & 0xFFFF) - (proj.u[1] << 16);
                     park_particle_fade(particle, rain, proj.u[2]);
+                    const float render_offsets[2][2] = {
+                        {-(float)half_width, 0},
+                        {(float)half_width,  0}
+                    };
+                    particle_line_capture(particle, &particle->position.xyz, &particle->position.xyz, render_offsets);
                 }
             }
             particle->life = (sint16)((uint16)(((uint16)particle->life) - 1u));

@@ -169,6 +169,7 @@ static void EGSDisplaySortHMD(const ANIMATION_RESOURCE *model, sint32 packed_mod
         xport_gte_write_control(18, tint_pair);
         xport_gte_write_control(19, light2 | tint_half << 16);
         xport_gte_write_control(20, tint_pair);
+        hd_light(part_idx);
         light_colors += 3;
         vertices = part.vertices;
         count = part.header->vertex_triplets;
@@ -214,6 +215,7 @@ static void EGSDisplaySortHMD(const ANIMATION_RESOURCE *model, sint32 packed_mod
                     if (masked.res == model && part.normal_file_offset + (normal_idx + idx) * sizeof(SVECTOR) == masked.file_offset)
                     {
                         xport_gte_write_data(20 + idx, xport_gte_read_data(20 + idx) & 0xFF0000FF);
+                        hd_damage(part.normal_file_offset + (normal_idx + idx) * sizeof(SVECTOR));
                         ++damage_idx;
                         if (idx != 2)
                             masked = damage_idx < (uint32)damage->damage_count ? damage->damage[damage_idx] : (HMD_NORMAL_REF){0};
@@ -324,6 +326,7 @@ static void EGSDisplaySortHMD(const ANIMATION_RESOURCE *model, sint32 packed_mod
                             packet[7] = colour2;
                             packet[8] = xport_gte_read_data(14);
                             packet[9] = (uint16)uv2_vertex0;
+                            hd_packet(packet, (uint32)(polygons - hmd_model_polygons(model)));
                             *tag = gpu_packet_link((uintptr)packet);
                             packet += 10;
                         }
@@ -335,6 +338,49 @@ static void EGSDisplaySortHMD(const ANIMATION_RESOURCE *model, sint32 packed_mod
     }
     GsSetWorkBase(packet);
     for (idx = 16; idx <= 20; ++idx)
+    {
+        xport_gte_write_control(idx, 0);
+    }
+}
+
+static void hmd_native_lights(const ANIMATION_RESOURCE *model, const ANIMATION *anim, uint8 small)
+{
+    hmd_transform_begin();
+    const uint32 *colors = render_matrices.light_colors;
+    uint32 tint = hmd_submission.tint;
+    const ANIMATION_BINDING *damage = hmd_damage_selection();
+    for (uint32 part_idx = 0; part_idx < (uint32)model->part_count; ++part_idx)
+    {
+        if (small)
+        {
+            hmd_transform(&anim->parts[part_idx]->world);
+        }
+        else
+        {
+            EGSDisplaySetupGTE_SP(&anim->parts[part_idx]->world);
+        }
+        xport_gte_write_control(16, colors[0] | tint << 16);
+        xport_gte_write_control(17, colors[1] | tint);
+        xport_gte_write_control(18, tint << 16 | tint);
+        xport_gte_write_control(19, colors[2] | tint << 16);
+        xport_gte_write_control(20, tint << 16 | tint);
+        hd_light(part_idx);
+        colors += 3;
+        if (!small && damage)
+        {
+            HMD_PART_VIEW part = hmd_part_view(model, part_idx, 1);
+            uint64 end = part.normal_file_offset + (uint64)part.header->normal_triplets * 3 * sizeof(SVECTOR);
+            for (sint32 idx = 0; idx < damage->damage_count; ++idx)
+            {
+                const HMD_NORMAL_REF *normal = &damage->damage[idx];
+                if (normal->res == model && normal->file_offset >= part.normal_file_offset && normal->file_offset < end && (normal->file_offset - part.normal_file_offset) % sizeof(SVECTOR) == 0)
+                {
+                    hd_damage(normal->file_offset);
+                }
+            }
+        }
+    }
+    for (uint32 idx = 16; idx <= 20; ++idx)
     {
         xport_gte_write_control(idx, 0);
     }
@@ -381,7 +427,13 @@ static void DoSortHMD(const ANIMATION_RESOURCE *model, sint32 packed_mode, const
         directions->m[0][2] = (sint16)z;
     }
     egsDisplaySetupDamage(model, anim);
-    if (format)
+    hd_model(view_at(views.current_index), anim, model, packed_mode);
+    if (hd_native())
+    {
+        hmd_native_lights(model, anim, (uint8)format);
+        hd_mesh(view_at(views.current_index), ordering->table, ordering->origin);
+    }
+    else if (format)
         EGSDisplaySortSmallHMD(model, packed_mode, ordering, anim);
     else
         EGSDisplaySortHMD(model, packed_mode, ordering, anim);
@@ -528,6 +580,7 @@ static void EGSDisplaySortSmallHMD(const ANIMATION_RESOURCE *model, sint32 packe
         xport_gte_write_control(18, tint_pair);
         xport_gte_write_control(19, words[2] | tint_half << 16);
         xport_gte_write_control(20, tint_pair);
+        hd_light(part_idx);
         light_colors += 3;
         batches = part->vertex_triplets;
         vertices = (const SVECTOR *)(model->parts[part_idx].src.data + 68);
@@ -628,6 +681,7 @@ static void EGSDisplaySortSmallHMD(const ANIMATION_RESOURCE *model, sint32 packe
                         packet[5] = uv1;
                         packet[6] = xport_gte_read_data(14);
                         packet[7] = (uint16)uv2_vertex0;
+                        hd_packet(packet, (uint32)(polygon - hmd_model_polygons(model)));
                         *slot = gpu_packet_link((uintptr)packet);
                         packet += 8;
                     }
@@ -800,6 +854,7 @@ static sint32 EGSDisplaySortGMD(const ANIMATION_RESOURCE *res, uint32 object_fla
         packet[1] = xport_gte_read_data(20);
         packet[4] = xport_gte_read_data(21);
         packet[7] = xport_gte_read_data(22);
+        hd_packet(packet, (poly_offset - sizeof(GMD_FILE_HEADER)) / sizeof(GMD_FILE_POLYGON));
         packet += 10;
         exhausted = limit - (uintptr)packet < 40;
     next_polygon:
@@ -919,6 +974,9 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
         ANIMATION_RESOURCE *render_model;
         ANIMATION_LIGHTING *lighting;
         uint32 style, anim_flags, raise_bias;
+        uint8 extra = 0;
+        uint32 saved_colour[3];
+        uint8 render_flags;
         sint32 light_r = 0, light_g = 0, light_b = 0;
         sint32 fade_end = fog_end, fade_span = (uint32)fog_end - (uint32)fog_start, far_limit, depth;
         sint32 r, g, b, bias;
@@ -1032,7 +1090,21 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
         if (!(anim->flags[2] & 0x40))
         {
             if (!depth)
-                goto next_node;
+            {
+                render_model = (anim->flags[2] & 4) ? master->far_res : master->res;
+                if (master_flags & 0x10000 && !counterpart && master->far_res)
+                    render_model = master->far_res;
+                if (master_flags & 0x400000 || !render_model || render_model->kind != ANIMATION_RESOURCE_GMD)
+                    goto next_node;
+                depth = hd_admit(view, anim, render_model, far_limit);
+                if (!depth)
+                    goto next_node;
+                extra = 1;
+                for (uint32 channel = 0; channel < 3; ++channel)
+                {
+                    saved_colour[channel] = xport_gte_read_control(13 + channel);
+                }
+            }
             if (fade)
             {
                 if (fade_end < depth)
@@ -1057,9 +1129,10 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
                 RGB16 colour;
                 EGSDisplayCalculateHMDTerrainLighting(view_at(0)->scene, anim, &colour);
                 packed = ((uint32)((sint16)colour.u[0] >> 4) << 16) + ((uint32)((sint16)colour.u[1] >> 4) << 8) + (uint32)((sint16)colour.u[2] >> 4);
-                anim->packed_colour = packed;
-                if (!packed)
-                    anim->packed_colour = 1;
+                if (!extra)
+                {
+                    anim->packed_colour = packed ? packed : 1;
+                }
             }
             r = packed >> 16;
             g = (uint32)packed >> 8 & 255;
@@ -1101,7 +1174,9 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
             b = attenuate(b, remaining, fade_span);
         }
         colour(r, g, b);
-        anim->flags[2] = (uint8)(anim->flags[2] & 0x7F);
+        render_flags = (uint8)(anim->flags[2] & 0x7F);
+        if (!extra)
+            anim->flags[2] = render_flags;
         if (counterpart)
         {
             lighting = counterpart->lighting;
@@ -1122,7 +1197,9 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
             if (counterpart == reference)
                 goto next_node;
         copy_counterpart:;
-            anim->flags[2] = (uint8)(sint32)((uint32)anim->flags[2] & 15 | (uint32)counterpart->flags[2] & 0xF0 | 0x80);
+            render_flags = (uint8)(render_flags & 15 | counterpart->flags[2] & 0xF0 | 0x80);
+            if (!extra)
+                anim->flags[2] = render_flags;
             if (counterpart->flags[1] & 0x20)
                 style |= 0x20;
             if (!(view_flags & 0x10))
@@ -1163,13 +1240,16 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
         if (raise_bias)
             bias = (uint32)bias + 24;
         ordering.origin = (sint16)bias;
-        if (master_flags & 0x10000)
+        if (!extra)
         {
-            if (anim->flags[0] & 0x20)
-                frame_update_hierarchy(anim->frame);
+            if (master_flags & 0x10000)
+            {
+                if (anim->flags[0] & 0x20)
+                    frame_update_hierarchy(anim->frame);
+            }
+            else
+                anim->depth_bias = 0;
         }
-        else
-            anim->depth_bias = 0;
         if (master_flags & 0x400000)
         {
             EGSDisplayAnimateHMD(anim);
@@ -1177,7 +1257,7 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
         }
         else
         {
-            anim_flags = anim->flags[2];
+            anim_flags = render_flags;
             render_model = ((anim_flags & 4) ? master->far_res : master->res);
             if (master_flags & 0x10000 && !counterpart && master->far_res)
             {
@@ -1191,9 +1271,26 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
                 colour(300, 300, 300);
             if (infrared_tint)
                 style |= 0x20;
-            EGSDisplaySortGMD(render_model, anim->flags[2], &ordering, (sint8)style);
+            hd_model(view, anim, render_model, (sint8)style);
+            if (extra)
+                hd_extra(render_flags);
+            if (hd_native())
+            {
+                hd_mesh(view, ordering.table, ordering.origin);
+            }
+            else
+            {
+                EGSDisplaySortGMD(render_model, anim->flags[2], &ordering, (sint8)style);
+            }
         }
     next_node:
+        if (extra)
+        {
+            for (uint32 channel = 0; channel < 3; ++channel)
+            {
+                xport_gte_write_control(13 + channel, saved_colour[channel]);
+            }
+        }
         node = node->next;
     }
     return;
@@ -1259,6 +1356,7 @@ void SortHMDs(VIEW *view, LIST_NODE *node, sint32 ot_idx)
     }
     if (node && (uint8)view->ordinal)
         node = view_at(0)->scene;
+    const LIST_NODE *native_head = node;
     if (infrared.images_pending)
     {
         infrared.images_pending = (uint8)0;
@@ -1272,6 +1370,7 @@ void SortHMDs(VIEW *view, LIST_NODE *node, sint32 ot_idx)
             infrared.next_ring = 0;
         ring = &infrared.rings[ring_idx];
         ring->count = 0;
+        hd_infrared_begin(view, ring_idx);
     }
     while (node)
     {
@@ -1394,14 +1493,21 @@ void SortHMDs(VIEW *view, LIST_NODE *node, sint32 ot_idx)
                 saved_packet = GsGetWorkBase();
                 if (!ring || !ring->storage || ring->count >= INFRARED_CANDIDATES)
                     abort();
-                hmd_submission.limit = ring->storage + INFRARED_RING_BYTES / sizeof(uint32);
-                if (ring->count)
-                    GsSetWorkBase(ring->end);
-                else
+                if (!hd_native())
                 {
-                    ring->begin = ring->storage;
-                    hmd_submission.exhausted = 0;
-                    GsSetWorkBase(ring->storage);
+                    hmd_submission.limit = ring->storage + INFRARED_RING_BYTES / sizeof(uint32);
+                    if (ring->count)
+                        GsSetWorkBase(ring->end);
+                    else
+                    {
+                        ring->begin = ring->storage;
+                        hmd_submission.exhausted = 0;
+                        GsSetWorkBase(ring->storage);
+                    }
+                }
+                else if (!ring->count)
+                {
+                    ring->begin = GsGetWorkBase();
                 }
                 ring_count = ring->count;
                 cur = GsGetWorkBase();
@@ -1424,6 +1530,7 @@ void SortHMDs(VIEW *view, LIST_NODE *node, sint32 ot_idx)
             anim->flags[1] = ((uint8)(anim->flags[1] | 0x20));
         }
         GsSetFlatLight(1, is_reference ? &render_reference_light : &render_scene_light);
+        hmd_submission.infrared = (green_filter || sel) != 0;
         if (sel)
         {
             colour(0, 0, 3072);
@@ -1437,16 +1544,18 @@ void SortHMDs(VIEW *view, LIST_NODE *node, sint32 ot_idx)
             RENDER_OT_TARGET target = {ot, 128};
             DoSortHMD(render_model, (sint32)((view_flags << 16) + ((sint16)depth)), &target, anim);
         }
+        hmd_submission.infrared = 0;
         if (green_filter || sel)
         {
             cur = GsGetWorkBase();
             begin = ring->begin;
             ring->end = cur;
-            if (hmd_submission.exhausted || (uintptr)cur >= (uintptr)begin + 8001)
+            if (!hd_native() && (hmd_submission.exhausted || (uintptr)cur >= (uintptr)begin + 8001))
             {
                 memcpy(render_frame.diagnostic, infrared_packet_error, sizeof(infrared_packet_error));
             }
-            GsSetWorkBase(saved_packet);
+            if (!hd_native())
+                GsSetWorkBase(saved_packet);
             if (sel)
                 goto next_candidate;
         }
@@ -1479,6 +1588,12 @@ void SortHMDs(VIEW *view, LIST_NODE *node, sint32 ot_idx)
             point_lighting.prepared[used].sample_target = anim;
         } while ((sint32)pending_idx < deferred_total);
     }
+    const ANIMATION *original[6];
+    for (uint32 idx = 0; idx < count; ++idx)
+    {
+        original[idx] = candidates[idx].object;
+    }
+    hd_hmds(view, native_head, render_view_ordering(ot_idx), reference, original, count);
     return;
 }
 

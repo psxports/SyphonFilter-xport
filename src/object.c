@@ -2733,6 +2733,10 @@ static void GLASSObjInit(GAME_OBJECT *actor, sint32 kind)
     OBJECT_PARAMETERS *params;
     FUNCTION_MARKER(0x8014F818, "FULL.INIT.OVL");
     LevelCreateGOBJ(actor->identity, 0);
+    if (kind == 32 || kind == 45 || kind == 55 || kind == 81 || kind == 82)
+    {
+        animation_tex_filter(actor->animation->master->res);
+    }
     actor->runtime_flags[2] = (uint8)10;
     actor->character_animation = NULL;
     actor->flags[0] = (uint8)(actor->flags[0] & 0x7D);
@@ -4149,6 +4153,7 @@ sint32 NPCGenDispatch(const LOCAL_EVENT *event, OBJECT_SNAPSHOT *snapshot)
         npc = memory_alloc(sizeof(NPC_STATE));
         if (!npc)
             EGSDebugAssert(1, NULL, diagnostic_file_npc, 4445);
+        npc->target_pending = 0;
         actor->runtime_flags[1] = 0;
         actor->state = npc;
         actor->runtime_flags[0] |= 0x40;

@@ -4013,7 +4013,7 @@ static uint32 menu_briefing_rows_build(void)
     MENU_ROW *row;
     uint32 held, idx;
     FUNCTION_MARKER(0x80144594, "FULL.MENU.OVL");
-    held = menu_body_glyphs[0].held;
+    held = menu_body_glyphs[0].node != NULL || menu_body_glyphs[0].held;
     if (held != 0)
         return held;
     briefing = mission_briefing_active;
@@ -4465,7 +4465,7 @@ static void menu_rows_render(uint32 first_row)
         window = menu_presentation.body_window;
     if (menu_control.list == 11 || !menu_control.list && menu_root_destinations[menu_position.selection] == 11)
     {
-        while (text_glyph_range(glyphs, 0, 1)->held)
+        while (glyphs.capacity && (glyphs.data->node || glyphs.data->held))
         {
             ++glyphs.data;
             --glyphs.capacity;

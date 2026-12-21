@@ -3,6 +3,8 @@
 #include "game.h"
 #include "text.h"
 #include "system.h"
+#include "hd.h"
+#include "psx_gpu.h"
 
 // original INIT:8014c17c; packed signed screen coordinates
 static const uint32 loading_strip_points[18][2] = {
@@ -243,7 +245,18 @@ void loading_update(void)
         percent = (sint32)numerator / (sint32)expected;
         if (percent < 101)
             loading_marker((sint16)percent);
+        uint8 handoff = hd_begin(1);
+        if (handoff)
+        {
+            hd_reset();
+        }
+        hd_models_begin();
         EGSDisplaySort(1, 0x7FFFFFFF);
+        if (handoff && gpu_get_raster())
+        {
+            gs_publish_display_buffer();
+        }
+        hd_loading();
     }
     mission_loading_progress.active = 0;
     return;

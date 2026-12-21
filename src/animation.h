@@ -156,6 +156,8 @@ enum
 struct ANIMATION_RESOURCE
 {
     GAME_FILE_BUFFER src;
+    uint64 geometry_version;
+    uint16 image_origin, image_size;
     ANIMATION_RESOURCE_KIND kind;
     sint16 sector_id;
     ANIMATION_TERRAIN_RESOURCE *terrain;
@@ -304,6 +306,7 @@ ANIMATION_TERRAIN_RESOURCE *animation_terrain_res_at(uint32 idx);
 ANIMATION_RESOURCE *animation_terrain_bind(ANIMATION_TERRAIN_RESOURCE *terrain, const STREAM_BUFFER *pages, uint32 page_count, uint32 page_bytes);
 void animation_terrain_decode(ANIMATION_TERRAIN_RESOURCE *terrain);
 uint32 animation_tex_metrics(const ANIMATION_RESOURCE *res, uint16 placement_ret[6]);
+void animation_tex_filter(ANIMATION_RESOURCE *res);
 GAME_FILE_BUFFER animation_res_file_span(const ANIMATION_RESOURCE *res, uint32 offset, uint32 bytes, uint32 alignment);
 void animation_terrain_res_release(void);
 void animation_res_file_read(const ANIMATION_RESOURCE *res, uint32 offset, void *dst, uint32 bytes);

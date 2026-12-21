@@ -370,6 +370,7 @@ sint32 frame_create(FRAME **frame_ret)
     frame->world = psx_identity_matrix;
     frame = *frame_ret;
     frame->node = NULL;
+    hd_frame_reset(frame);
     return 0;
 }
 
@@ -405,6 +406,8 @@ static sint32 frame_create_node(FRAME *frame, FRAME *parent)
     node = frame->node;
     /* authorized sf-frame-node-dirty-word-initialization repair */
     node->dirty = 0;
+    node->driven = 0;
+    node->revision = 0;
     frame_add_node(frame, parent);
     return 0;
 }
@@ -722,6 +725,8 @@ sint32 frame_set_rotation_matrix(FRAME *frame, const MATRIX *reference, MATRIX *
             MulMatrix0(&transpose, reference ? &product : matrix, &node->local);
         }
         frame->node->dirty = 1;
+        frame->node->driven = 1;
+        frame->node->revision += 1;
     }
     else if (reference)
         MulMatrix0((MATRIX *)reference, matrix, &frame->world);
@@ -792,6 +797,8 @@ sint32 frame_set_matrix(FRAME *frame, const MATRIX *reference, MATRIX *matrix)
             CompMatrixLV(&inverse, &composed, &frame->node->local);
         }
         frame->node->dirty = 1;
+        frame->node->driven = 1;
+        frame->node->revision += 1;
     }
     else if (!reference)
         frame->world = *matrix;
@@ -926,6 +933,8 @@ sint32 frame_set_position(FRAME *frame, const MATRIX *reference, const VEC3 *pos
         frame->node->local.t[1] = y;
         frame->node->local.t[2] = t.v[2];
         frame->node->dirty = 1;
+        frame->node->driven = 1;
+        frame->node->revision += 1;
     }
     else
     {
@@ -1041,6 +1050,8 @@ static sint32 frame_set_local_x(FRAME *frame, const MATRIX *reference, const VEC
         frame->node->local.m[1][0] = (sint16)dir.v[1];
         frame->node->local.m[2][0] = (sint16)dir.v[2];
         frame->node->dirty = 1;
+        frame->node->driven = 1;
+        frame->node->revision += 1;
     }
     else
     {
@@ -1066,6 +1077,8 @@ static sint32 frame_set_local_y(FRAME *frame, const MATRIX *reference, const VEC
         frame->node->local.m[1][1] = (sint16)dir.v[1];
         frame->node->local.m[2][1] = (sint16)dir.v[2];
         frame->node->dirty = 1;
+        frame->node->driven = 1;
+        frame->node->revision += 1;
     }
     else
     {
@@ -1090,6 +1103,8 @@ static sint32 frame_set_local_z(FRAME *frame, const MATRIX *reference, const VEC
         frame->node->local.m[1][2] = (sint16)dir.v[1];
         frame->node->local.m[2][2] = (sint16)dir.v[2];
         frame->node->dirty = 1;
+        frame->node->driven = 1;
+        frame->node->revision += 1;
     }
     else
     {
@@ -1283,6 +1298,7 @@ static sint32 frame_transform_line(const VECTOR line[2], const MATRIX *src, cons
 void frame_publish_local_pose(FRAME *frame, const MATRIX *matrix)
 {
     FRAME_NODE *node = frame->node;
+    node->driven = 0;
     if (&node->local != matrix)
         memcpy(&node->local, matrix, sizeof(*matrix));
     frame->node->dirty = frame->node->dirty & 0xFFFFFF00 | 1;

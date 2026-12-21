@@ -480,7 +480,13 @@ static sint32 EGSDisplaySortSector(ANIMATION_RESOURCE *model, uint32 packed_mode
                         xport_gte_write_data(1, (uint16)z0);
                         xport_gte_execute(0x180001);
                         if (!emd_gte_visible(19, 14, far_limit, lateral, 0x800D44E0))
+                        {
+                            if (hd_native() && hd_sector_extra(sector_idx, packed_mode, ordering ? ordering->table : NULL, ordering ? ordering->origin : 0, emd_render.fog_cfg, emd_render.visibility, far_limit))
+                            {
+                                packet = GsGetWorkBase();
+                            }
                             continue;
+                        }
                     }
                 }
             }
@@ -527,7 +533,7 @@ static sint32 EGSDisplaySortSector(ANIMATION_RESOURCE *model, uint32 packed_mode
             colour_bits = (uint16)src_vertex->pad;
             vertices_remaining = emd_checked_add(vertices_remaining, -1, 0x800D45E4);
             cache->depth_flags = 0;
-            cache->colour = (colour_bits >> 7 & 0xF8 | colour_index) << 16 | (colour_bits >> 2 & 0xF8) << 8 | colour_bits << 3 & 0xF8;
+            cache->colour = emd_vertex_color((uint16)colour_bits, colour_index >> 8);
             cursor.offset += 8;
             colour_index += 256;
             ++cache;
@@ -711,6 +717,7 @@ static sint32 EGSDisplaySortSector(ANIMATION_RESOURCE *model, uint32 packed_mode
             fog_start = fog_cfg & 0xFFFF;
             fog_shift = fog_cfg >> 16;
         }
+        hd_sector_colors(sector_idx, emd_render.vertices, geometry.header.vertex_count, fog_cfg, emd_render.semi);
         if (fog_start < 4096)
         {
             vertices_remaining = geometry.header.vertex_count;
@@ -738,8 +745,10 @@ static sint32 EGSDisplaySortSector(ANIMATION_RESOURCE *model, uint32 packed_mode
         }
         do
         {
+            uint8 native_emitted = 0;
             const EMD_PRIMITIVE_FILE *primitive = (const EMD_PRIMITIVE_FILE *)animation_res_file_span(model, prim_offset, sizeof(*primitive), 4).data;
-            uv0_flags = primitive->uv0_flags;
+            const uint32 source_flags = primitive->uv0_flags;
+            uv0_flags = source_flags;
             uv1_index = primitive->uv1_index;
             uv2_indices = primitive->uv2_indices;
             emd_render.uv0_flags = uv0_flags;
@@ -803,6 +812,28 @@ static sint32 EGSDisplaySortSector(ANIMATION_RESOURCE *model, uint32 packed_mode
             }
             if (!ordering || !depth)
                 goto next_polygon;
+            if (hd_native())
+            {
+                uint8 count = (sint32)uv0_flags < 0 ? 4 : 3;
+                if (count == 4)
+                {
+                    if (!(uv0_flags & 0x7FFF0000))
+                        goto next_polygon;
+                    depth = emd_checked_add(depth, (v3->depth_flags & 0xFFFF) >> 2, 0x800D4D5C);
+                    depth_double = emd_checked_add(depth, depth, 0x800D4D60);
+                    depth = emd_checked_add(depth, depth_double, 0x800D4D64) >> 2;
+                    if (depth >= 8185)
+                        depth = 8184;
+                    if (!depth)
+                        goto next_polygon;
+                }
+                if (emd_render.sector == 240)
+                    depth = 8184;
+                hd_terrain(ordering->table, ordering->origin, sector_idx, (prim_offset - geometry.file_offset - sizeof(EMD_GEOMETRY_FILE)) / sizeof(EMD_PRIMITIVE_FILE), count, depth);
+                native_emitted = 1;
+                packet = GsGetWorkBase();
+                goto next_polygon;
+            }
             if ((sint32)uv0_flags >= 0)
             {
                 if (emd_render.sector == 240)
@@ -828,6 +859,7 @@ static sint32 EGSDisplaySortSector(ANIMATION_RESOURCE *model, uint32 packed_mode
                 packet[7] = xport_gte_read_data(22);
                 packet[8] = xport_gte_read_data(14);
                 packet[9] = uv2;
+                hd_emd_packet(packet, sector_idx, (prim_offset - geometry.file_offset - sizeof(EMD_GEOMETRY_FILE)) / sizeof(EMD_PRIMITIVE_FILE), 3);
                 *ordering_slot = gpu_packet_link((uintptr)packet);
                 packet += 10;
                 triangle = 1;
@@ -881,6 +913,7 @@ static sint32 EGSDisplaySortSector(ANIMATION_RESOURCE *model, uint32 packed_mode
                 packet[10] = v3->colour;
                 packet[11] = v3_xy;
                 packet[12] = uv + v_span + (uv2 & 0x200 ? 0 : u_span);
+                hd_emd_packet(packet, sector_idx, (prim_offset - geometry.file_offset - sizeof(EMD_GEOMETRY_FILE)) / sizeof(EMD_PRIMITIVE_FILE), 4);
                 *ordering_slot = gpu_packet_link((uintptr)packet);
                 packet += 13;
                 *ordering_slot &= 0xFFFFFF;
@@ -954,6 +987,14 @@ static sint32 EGSDisplaySortSector(ANIMATION_RESOURCE *model, uint32 packed_mode
             }
             queued->ordering = *ordering;
         next_polygon:
+            if (!native_emitted && hd_native())
+            {
+                uint32 face = (prim_offset - geometry.file_offset - sizeof(EMD_GEOMETRY_FILE)) / sizeof(EMD_PRIMITIVE_FILE);
+                if (hd_terrain_extra(ordering ? ordering->table : NULL, ordering ? ordering->origin : 0, sector_idx, face, source_flags))
+                {
+                    packet = GsGetWorkBase();
+                }
+            }
             prim_offset += 16;
         } while ((sint32)polygons_remaining > 0);
     }
@@ -1166,7 +1207,10 @@ sint32 SortEMDs(VIEW *view, LIST_NODE *node, sint32 ordering_index)
         {
             mode = mode & 0xFFFF0000 | (mode & 0xFFFF) << 1;
             if (!(object->flags[2] & 0x20) && !EGSDisplayOnScreen(8000, 200))
+            {
+                hd_emd_extra(view, object, ordering.table, ordering.origin, mode);
                 goto next_object;
+            }
         }
         else if (region_mask == player_mask && region_mask != 666 && region_mask != (master->flags & 0x20000))
         {
@@ -1182,6 +1226,18 @@ sint32 SortEMDs(VIEW *view, LIST_NODE *node, sint32 ordering_index)
         if (render_frame.scene_tick >= 9)
             draw_with_ordering = EGSDisplaySectorOnScreen(master) != 0;
         res = object->flags[2] & 4 ? master->far_res : master->res;
+        if (draw_with_ordering || (hd_native() && render_frame.scene_tick >= 9 && !(mode & 0x20000000)))
+        {
+            hd_model(view, object, res, (sint32)mode);
+            if (hd_native())
+            {
+                hd_emd_target(ordering.table, ordering.origin);
+            }
+        }
+        else
+        {
+            hd_model_skip();
+        }
         EGSDisplaySortSector(res, mode, draw_with_ordering ? &ordering : NULL, object);
         if (master->flags & 0x200000)
         {

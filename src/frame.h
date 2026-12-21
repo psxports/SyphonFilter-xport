@@ -3,6 +3,7 @@
 
 #include "common.h"
 #include "psx.h"
+#include "hd.h"
 
 typedef struct FRAME FRAME;
 
@@ -13,12 +14,16 @@ typedef struct
     FRAME *next_sibling;
     FRAME *first_child;
     uint32 dirty;
+    // procedural pose constraint for render interpolation
+    uint8 driven;
+    uint32 revision;
 } FRAME_NODE;
 
 struct FRAME
 {
     MATRIX world;
     FRAME_NODE *node;
+    HD_HISTORY render;
 };
 
 extern FRAME world_origin_frame;

@@ -64,6 +64,7 @@ typedef struct
     uint32 *limit;
     uint32 tint;
     uint8 exhausted;
+    uint8 infrared;
 } HMD_SUBMISSION;
 
 extern HMD_SUBMISSION hmd_submission;

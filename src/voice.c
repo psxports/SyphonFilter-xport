@@ -583,14 +583,14 @@ static const XA_CUE xa_cues[] = {
 
 static const XA_CUE *playing;
 static uint32 cue_sectors, cue_generation;
-static uint64 cue_eof_us;
+static uint64 cue_eof_frame;
 static uint8 voice_polling;
 
 static void voice_stop(void)
 {
     playing = NULL;
     ++cue_generation;
-    cue_eof_us = 0;
+    cue_eof_frame = 0;
     CdControl(CdlStop, NULL, NULL);
 }
 
@@ -609,7 +609,7 @@ static void voice_start(uint32 page, uint32 channel)
         playing = cue;
         ++cue_generation;
         cue_sectors = 0;
-        cue_eof_us = 0;
+        cue_eof_frame = 0;
         memcpy(xa_metadata, cue->metadata, sizeof(xa_metadata));
         return;
     }
@@ -627,10 +627,10 @@ void voice_poll(void)
     target = frames / 294;
     if (frames >= cue->sample_frames)
     {
-        uint64 now = xport_timer_get();
-        if (!cue_eof_us)
-            cue_eof_us = now;
-        target += (uint32)((now - cue_eof_us) / 1000000 * 150 + (now - cue_eof_us) % 1000000 * 150 / 1000000);
+        uint64 now = xport_frame() + 1;
+        if (!cue_eof_frame)
+            cue_eof_frame = now;
+        target += (uint32)((now - cue_eof_frame) * 150 * FIELD_RATE_DENOMINATOR / FIELD_RATE_NUMERATOR);
     }
     watchdog_guard();
     voice_polling = 1;

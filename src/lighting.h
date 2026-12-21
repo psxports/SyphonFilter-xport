@@ -84,6 +84,8 @@ void FinalizePointSources(void);
 
 void point_source_sample_vertices(sint32 light_count, sint32 vertical_radius, uint32 packed_xy0, uint32 packed_xy1, uint32 packed_xy2, EMD_PROJECTED_VERTEX *projected, uint32 mode, uint32 channel_mask, EMD_VERTEX_CURSOR *cursor);
 
+uint32 light_sum(uint32 colour, uint32 increment, uint32 channel_mask);
+uint32 light_shade(uint32 colour, uint32 packed_xy, sint32 depth, uint32 falloff_shifts, sint32 intensity, sint32 threshold, uint32 light_mask, uint32 channel_mask);
 uint32 point_shade(uint32 colour, uint32 packed_xy, sint32 depth, uint32 falloff_shifts, sint32 intensity, sint32 threshold, uint32 light_mask, uint32 channel_mask);
 
 typedef struct

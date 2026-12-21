@@ -13,6 +13,31 @@ static sint32 getShift(sint32 size)
 
 #include "particle.h"
 
+PARTICLE *particle_visual_owner(const void *visual)
+{
+    uintptr offset = (uintptr)visual - (uintptr)particle_system.particles;
+    if (offset >= sizeof(particle_system.particles) || offset % sizeof(PARTICLE) != offsetof(PARTICLE, visual))
+    {
+        return NULL;
+    }
+    return &particle_system.particles[offset / sizeof(PARTICLE)];
+}
+
+void particle_line_capture(PARTICLE *particle, const VEC3 *start, const VEC3 *end, const float offsets[2][2])
+{
+    VECTORF points[2] = {
+        {(sint32)start->u[0], -(float)(sint32)start->u[1], (sint32)start->u[2]},
+        {(sint32)end->u[0],   -(float)(sint32)end->u[1],   (sint32)end->u[2]  },
+    };
+    const RENDER_PACKET *packet = &particle->visual.primitive.packet;
+    uint32 colors[2] = {packet->line_f.rgbc.rgbc, packet->line_f.rgbc.rgbc};
+    if (packet->line_f.rgbc.code & 16)
+    {
+        colors[1] = packet->line_g.p[1].rgbc.rgbc;
+    }
+    hd_line_capture(&particle->render, points, colors, offsets);
+}
+
 #include "level.h"
 #include "geometry.h"
 
@@ -2652,6 +2677,7 @@ void ParticleInit(void)
     do
     {
         particle_system.particles[particle_idx].life = (sint16)0x8000u;
+        hd_effect_reset(&particle_system.particles[particle_idx].render);
         --particle_idx;
     } while (particle_idx >= 0);
     particle_system.next_effect = 0;
@@ -2785,6 +2811,7 @@ PARTICLE_EFFECT *ParticleFindGroup(sint32 id)
 static sint32 ParticleFree(PARTICLE_EFFECT *effect, PARTICLE *particle, sint32 prev_idx, sint32 idx)
 {
     FUNCTION_MARKER(0x8004BEDC, "SCUS_942.40");
+    hd_effect_reset(&particle->render);
     CAMERA *camera = &game_camera;
     VIEW *view;
     uint32 next_idx, cursor;
@@ -3201,6 +3228,7 @@ static void ParticleUpdateTaser(void)
                     particle->visual.primitive.packet.line_g.p[1].xy.xy = (uint16)proj.u[0] - (proj.u[1] << 16);
                     order_depth = ((sint32)proj.u[2] >> 2) - ((sint32)proj.u[2] >> 4) + ((sint8)particle_system.taser_effect->depth_bias) - 16;
                     particle->visual.primitive.depth = (order_depth < 0 ? 0 : (uint32)order_depth);
+                    particle_line_capture(particle, &prev_point.xyz, &point.xyz, NULL);
                     goto ribbon_projected;
                 }
             }
@@ -3499,7 +3527,7 @@ static void ParticleUpdateLineMeter(PARTICLE_EFFECT *effect)
     uint32 axis, actor_id, motion_step, coord, order_depth, tail_colour, colour;
     GAME_OBJECT *actor;
     ACTOR_MOVEMENT *motion;
-    VEC3 proj;
+    VEC3 proj, render_tail;
     LEVEL_OBJECT_TABLE objects;
     sint32 idx, next_idx, prev_idx = 0;
     FUNCTION_MARKER(0x80055298, "SCUS_942.40");
@@ -3514,13 +3542,17 @@ static void ParticleUpdateLineMeter(PARTICLE_EFFECT *effect)
             objects = level_object_table();
             actor = level_object_from(objects, actor_id)->actor;
             motion = actor->movement;
-            for (axis = 0; axis < 3; ++axis)
+            if (motion)
             {
-                motion_step = motion->translation.cur[1].u[axis];
-                coord = particle->position.u[axis];
-                particle->position.u[axis] = coord + ((sint32)motion_step >> 13);
+                for (axis = 0; axis < 3; ++axis)
+                {
+                    motion_step = motion->translation.cur[1].u[axis];
+                    coord = particle->position.u[axis];
+                    particle->position.u[axis] = coord + ((sint32)motion_step >> 13);
+                }
             }
         }
+        render_tail = particle->position.xyz;
         EGSDisplayTransformWorldToScreen(&particle->position.xyz, &proj);
         if ((sint32)proj.u[2] <= 0 || !ParticleUpdateMovement(effect, particle))
             goto remove_particle;
@@ -3545,6 +3577,7 @@ static void ParticleUpdateLineMeter(PARTICLE_EFFECT *effect)
         prev_idx = idx;
         if (effect->flags & 0x200)
             particle->visual.primitive.packet.line_g.p[0].rgbc.code = (uint8)(particle->visual.primitive.packet.line_g.p[0].rgbc.code | 2);
+        particle_line_capture(particle, &particle->position.xyz, &render_tail, NULL);
         idx = next_idx;
         continue;
     remove_particle:
@@ -3607,6 +3640,7 @@ static void ParticleUpdateTracer(PARTICLE_EFFECT *effect)
         order_depth = ((sint32)proj.u[2] >> 2) - ((sint32)proj.u[2] >> 4);
         order_depth += (uint32)((sint8)effect->depth_bias) - 16;
         particle->visual.primitive.depth = ((sint32)order_depth < 0 ? 0 : order_depth);
+        particle_line_capture(particle, &point, &particle->position.xyz, NULL);
         goto move_particle;
     clipped:
         particle->visual.primitive.packet.line_g.p[1].xy.xy = 0x04000400;
@@ -3748,12 +3782,20 @@ uint32 particleGlassTexture(RENDER_PRIMITIVE *prim, sint32 x0, sint32 y0, sint32
         prim->packet.ft3.p[idx].uv.u = (uint8)texture_u;
         prim->packet.ft3.p[idx].uv.v = (uint8)v;
     }
+    PARTICLE *particle = particle_visual_owner(prim);
+    if (particle)
+    {
+        uint32 u = ((uint32)particle_system.glass_texture.texture_x - ((particle_system.glass_texture.tpage & 15u) << 6)) * 2u;
+        uint32 v = (uint16)particle_system.glass_texture.texture_y & 255u;
+        hd_effect_image(&particle->render, u, v, ((uint32)(uint16)particle_system.glass_texture.scale_x + 1u) * 2u, (uint32)(uint16)particle_system.glass_texture.scale_y + 1u);
+    }
     return texture_u;
 }
 
 static void ParticleDisplayPolyWorld(PARTICLE_EFFECT *effect)
 {
     VEC3 pos, proj;
+    VECTORF render_vertices[3];
     uint32 xy[3], colour, plane, idx, centre_coord, plane_coord, order_depth, code;
     sint32 particle_idx, prev_idx, angle, trig, plane_offset, radial_product, depth;
     uint32 clipped;
@@ -3789,6 +3831,7 @@ static void ParticleDisplayPolyWorld(PARTICLE_EFFECT *effect)
                 plane_offset = particle->vertices[idx].polar.extent.depth;
                 plane_coord = particle->position.u[plane == 3 ? 2 : 0];
                 pos.u[plane == 3 ? 2 : 0] = plane_coord + plane_offset;
+                render_vertices[idx] = (VECTORF){(float)(sint32)pos.u[0], -(float)(sint32)pos.u[1], (float)(sint32)pos.u[2]};
                 EGSDisplayTransformWorldToScreen(&pos, &proj);
                 depth = proj.u[2];
                 if (plane == 6 && idx == 0)
@@ -3831,6 +3874,10 @@ static void ParticleDisplayPolyWorld(PARTICLE_EFFECT *effect)
                 particle->visual.primitive.packet.f3.p[2].xy = xy[2];
             }
             order_depth = ((sint32)proj.u[2] >> 2) - ((sint32)proj.u[2] >> 4);
+            if ((plane == 3 || plane == 6) && !clipped)
+            {
+                hd_effect_capture(&particle->render, render_vertices, packet_colour->rgbc);
+            }
             order_depth += ((sint8)effect->depth_bias) - 16u;
             particle->visual.primitive.depth = ((sint32)order_depth < 0 ? 0 : order_depth);
         }
@@ -3977,6 +4024,9 @@ static void ParticleDisplayPolyFlat4(PARTICLE_EFFECT *effect)
         prev_idx = particle_idx;
         if (effect->flags & 0x200000)
             sprite_fog(spr, (sint32)proj.u[2]);
+        VECTORF render_center = {(sint32)particle->position.u[0], -(sint32)particle->position.u[1], (sint32)particle->position.u[2]};
+        float render_offset_y = effect->parameter == 1 ? -((sint16)spr->image.scaley >> 8) : 0;
+        hd_sprite_capture(&particle->render, &render_center, &spr->image, render_offset_y, (uint8)view->ordinal == 1);
     next_sprite:
         particle_idx = particle->next;
     }
@@ -4294,6 +4344,10 @@ static void ParticleDisplayPolyFlat(PARTICLE_EFFECT *effect)
         prev_idx = particle_idx;
         if (effect->flags & 0x200)
             particle->visual.primitive.packet.f3.rgbc.code = (uint8)(particle->visual.primitive.packet.f3.rgbc.code | 2);
+        VECTORF render_center = {(float)(sint32)particle->position.u[0], -(float)(sint32)particle->position.u[1], (float)(sint32)particle->position.u[2]};
+        sint32 render_angles[3] = {angle, angle + particle->vertices[1].polar.angle, angle + particle->vertices[2].polar.angle};
+        float render_radius = billboard_shift < 0 ? 0.5f : (float)(1u << billboard_shift);
+        hd_billboard_capture(&particle->render, &render_center, render_radius, render_angles, particle->visual.primitive.packet.f3.rgbc.rgbc);
         particle_idx = next_idx;
         continue;
     remove_particle:
@@ -4401,6 +4455,7 @@ static void ParticleUpdateShell(PARTICLE_EFFECT *effect)
         order_depth = ((sint32)proj.u[2] >> 2) - ((sint32)proj.u[2] >> 4);
         order_depth += (uint32)((sint8)effect->depth_bias) - 16;
         particle->visual.primitive.depth = ((sint32)order_depth < 0 ? 0 : order_depth);
+        particle_line_capture(particle, &point, &particle->position.xyz, NULL);
         dz = particle->velocity.u[2];
         particle->position.u[0] += particle->velocity.u[0];
         acceleration = effect->acceleration;

@@ -1217,6 +1217,43 @@ const INTERFACE_METER_STYLE interface_meter_styles[INTERFACE_METER_QUADS] = {
     {0x6464FF, -174, -79},
 };
 
+sint8 interface_anchor(const void *visual)
+{
+    uintptr address = (uintptr)visual;
+    if (address - (uintptr)&interface_meter < sizeof(interface_meter) ||
+        address - (uintptr)interface_countdown.glyphs < sizeof(interface_countdown.glyphs) ||
+        address - (uintptr)interface_panel_lines < sizeof(interface_panel_lines) ||
+        address - (uintptr)interface_panel_fill < sizeof(interface_panel_fill) ||
+        address - (uintptr)interface_panel_direction < sizeof(interface_panel_direction) ||
+        address - (uintptr)interface_panel_outline < sizeof(interface_panel_outline) ||
+        visual == &interface_panel_wedge || visual == &interface_radar.heading ||
+        visual == &interface_radar.chase || visual == &interface_radar.selected ||
+        visual == &interface_indicator.quad)
+    {
+        return -1;
+    }
+    for (uint32 i = 0; i < INTERFACE_RADAR_SLOTS; ++i)
+    {
+        if (visual == &interface_radar.slots[i].marker || visual == &interface_radar.slots[i].glow)
+        {
+            return -1;
+        }
+    }
+    if (address - (uintptr)interface_sprites.ammo_glyphs < sizeof(interface_sprites.ammo_glyphs))
+    {
+        return 1;
+    }
+    for (uint32 i = 0; i < INTERFACE_ICON_GROUP_COUNT; ++i)
+    {
+        const SPRITE_GROUP *group = &interface_sprites.icons[i];
+        if (group->sprites && group->count > 0 && address - (uintptr)group->sprites < (uint64)(uint32)group->count * sizeof(SPRITE))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 sint32 interface_meter_update(void)
 {
     GAME_OBJECT *player;
@@ -2473,6 +2510,54 @@ static uint32 pulse(void)
 #include "character.h"
 
 INTERFACE_RETICLE interface_reticle;
+static HD_CURSOR cursor_lines[36];
+static VEC3 cursor_target;
+
+const HD_CURSOR *interface_cursor_history(const void *visual)
+{
+    if (!interface_reticle.mode)
+    {
+        return NULL;
+    }
+    uintptr offset = (uintptr)visual - (uintptr)interface_lines;
+    uint32 count = interface_reticle.mode == 1 ? 36 : 30;
+    if (offset >= count * sizeof(*interface_lines) || offset % sizeof(*interface_lines))
+    {
+        return NULL;
+    }
+    return &cursor_lines[offset / sizeof(*interface_lines)];
+}
+
+static void cursor_copy(const RENDER_PRIMITIVE *destination, const RENDER_PRIMITIVE *source)
+{
+    if (!cursor_lines[source - interface_lines].ready || !cursor_lines[source - interface_lines].opacity)
+    {
+        hd_cursor_hide(&cursor_lines[destination - interface_lines]);
+        return;
+    }
+    cursor_lines[destination - interface_lines] = cursor_lines[source - interface_lines];
+}
+
+static void cursor_clear(const RENDER_PRIMITIVE *line)
+{
+    hd_cursor_hide(&cursor_lines[line - interface_lines]);
+}
+
+static void cursor_capture(const VEC3 *center)
+{
+    VECTORF target = {cursor_target.v[0], -(float)cursor_target.v[1], cursor_target.v[2]};
+    for (uint32 i = 0; i < 12; ++i)
+    {
+        float offsets[2][2];
+        for (uint32 end = 0; end < 2; ++end)
+        {
+            uint32 xy = interface_lines[i].packet.line_f.p[end].xy;
+            offsets[end][0] = (float)(sint16)xy - center->v[0];
+            offsets[end][1] = (float)(sint16)(xy >> 16) - center->v[1];
+        }
+        hd_cursor_capture(&cursor_lines[i], game_camera.view, &target, offsets, center->v[2] > 0);
+    }
+}
 
 static sint32 reticle_start(sint8 locked)
 {
@@ -2485,6 +2570,7 @@ static sint32 reticle_start(sint8 locked)
     view = camera->view;
     if (interface_lines[0].node)
         return 0;
+    memset(cursor_lines, 0, sizeof(cursor_lines));
     count = (uint8)locked ? 36 : 30;
     line = interface_lines;
     for (idx = 0; idx < count; ++idx)
@@ -2535,6 +2621,7 @@ uintptr iDeleteTargetCursor(void)
         interface_reticle.mode = 0;
     }
     interface_reticle.scale = 0;
+    memset(cursor_lines, 0, sizeof(cursor_lines));
     return camera_code;
 }
 
@@ -2579,6 +2666,7 @@ static sint32 reticle_draw_trail(const VEC3 *pos, sint32 advance_trail)
         line->packet.line_f.p[0].xy = xy0;
         line->packet.line_f.p[1].xy = xy1;
         line->depth = trail_depth;
+        cursor_copy(line, line - 8);
         --line;
     }
     line = interface_lines + 20;
@@ -2592,6 +2680,7 @@ static sint32 reticle_draw_trail(const VEC3 *pos, sint32 advance_trail)
             line->packet.line_f.p[0].xy = xy0;
             line->packet.line_f.p[1].xy = xy1;
             line->depth = trail_depth;
+            cursor_copy(line, line - 8);
             --line;
         }
     }
@@ -2601,6 +2690,7 @@ static sint32 reticle_draw_trail(const VEC3 *pos, sint32 advance_trail)
         {
             line->packet.line_f.p[1].xy = 0x04000400;
             line->packet.line_f.p[0].xy = 0x04000400;
+            cursor_clear(line);
             --line;
         }
     }
@@ -2611,6 +2701,7 @@ static sint32 reticle_draw_trail(const VEC3 *pos, sint32 advance_trail)
             line = interface_lines + idx;
             line->packet.line_f.p[1].xy = 0x04000400;
             line->packet.line_f.p[0].xy = 0x04000400;
+            cursor_clear(line);
         }
         return 0;
     }
@@ -2724,6 +2815,7 @@ static uint32 reticle_draw_variant(const VEC3 *pos, sint32 advance_trail, sint32
         line->packet.line_f.p[0].xy = xy0;
         line->packet.line_f.p[1].xy = xy1;
         line->depth = trail_depth;
+        cursor_copy(line, line - 6);
         --line;
     }
     line = interface_lines + 17;
@@ -2737,11 +2829,13 @@ static uint32 reticle_draw_variant(const VEC3 *pos, sint32 advance_trail, sint32
             line->packet.line_f.p[0].xy = xy0;
             line->packet.line_f.p[1].xy = xy1;
             line->depth = trail_depth;
+            cursor_copy(line, line - 8);
         }
         else
         {
             line->packet.line_f.p[1].xy = 0x04000400;
             line->packet.line_f.p[0].xy = 0x04000400;
+            cursor_clear(line);
         }
         --line;
     }
@@ -2752,6 +2846,7 @@ static uint32 reticle_draw_variant(const VEC3 *pos, sint32 advance_trail, sint32
             line = interface_lines + idx;
             line->packet.line_f.p[1].xy = 0x04000400;
             line->packet.line_f.p[0].xy = 0x04000400;
+            cursor_clear(line);
         }
         return 0;
     }
@@ -2977,6 +3072,7 @@ process:
         pos.v[2] = interface_reticle.pos.v[2];
     }
     camera = &game_camera;
+    cursor_target = pos.xyz;
     view_project_point(&pos.xyz, camera->view, &pos.xyz);
     scr_y = 0u - pos.v[1];
     mode = interface_reticle.mode;
@@ -2996,6 +3092,7 @@ process:
         }
         reticle_draw_variant(&pos.xyz, (sint32)advance_trail, depth_bias);
     }
+    cursor_capture(&pos.xyz);
     noise = randPSX() & 31;
     rgbc = (noise + 33) << 16 | (noise | 0xE0) << 8 | noise + 33 | 0x40000000;
     for (idx = 11; idx >= 0; --idx)

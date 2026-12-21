@@ -38,6 +38,8 @@ void system_init(void);
 #include "psx.h"
 
 void video_poll(void);
+void video_schedule(uint8 enabled);
+void video_pause_for_movie(void);
 void video_resume_after_movie(void);
 void video_start_clock(void);
 

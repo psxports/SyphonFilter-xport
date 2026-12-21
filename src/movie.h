@@ -1,7 +1,7 @@
 #ifndef MOVIE_H
 #define MOVIE_H
 
-#include "xport.h"
+#include "psx.h"
 
 typedef struct MOVIE_REQUEST
 {
@@ -22,6 +22,14 @@ typedef struct
     uint8 active;
     uint32 frame;
 } MOVIE_PLAYBACK;
+
+typedef struct
+{
+    PSX_RECT canvas, image;
+    uint8 format;
+} MOVIE_BACKGROUND;
+
+uint8 movie_background(MOVIE_BACKGROUND *background);
 
 extern MOVIE_PLAYBACK movie_playback;
 void movie_reset(void);

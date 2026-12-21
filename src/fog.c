@@ -592,6 +592,7 @@ static uint32 shift12(uint32 value)
 uint32 EGSDisplayRegisterFogScrim(const FOG_SCRIM *cfg)
 {
     FUNCTION_MARKER(0x800CDB34, "SCUS_942.40");
+    hd_fog_reset();
     fog_scrim = *cfg;
     render_frame.fog_scrim_enabled = 1;
     return 1;
@@ -600,6 +601,11 @@ uint32 EGSDisplayRegisterFogScrim(const FOG_SCRIM *cfg)
 static sint32 EGSDisplaySortFog(const FOG_SCRIM *scrim, uint32 *ot_head)
 {
     FUNCTION_MARKER(0x800D6F50, "SCUS_942.40");
+    if (hd_native())
+    {
+        hd_fog(scrim->vertices, scrim->colours, scrim->indices, scrim->vertex_count, scrim->polygon_count, ot_head);
+        return 0;
+    }
     uint32 *packet = GsGetWorkBase();
     const uint32 *colours = scrim->colours;
     const SVECTOR *vertices = scrim->vertices;
@@ -640,17 +646,22 @@ static sint32 EGSDisplaySortFog(const FOG_SCRIM *scrim, uint32 *ot_head)
     do
     {
         uint32 packed_indices = *indices;
+        SVECTOR render_points[4];
+        uint32 render_colors[4];
         render_packet_require_output(packet, 36);
         for (uint32 vertex = 0; vertex != 4; ++vertex)
         {
             uint32 idx = packed_indices >> (vertex * 8) & 255;
             XASSERT(idx < scrim->vertex_count);
             uint32 colour = projected[idx].colour;
+            render_points[vertex] = scrim->vertices[idx];
+            render_colors[vertex] = colour;
             uint32 sxy = projected[idx].sxy;
             packet[1 + vertex * 2] = colour;
             packet[2 + vertex * 2] = sxy;
         }
         uint32 prev = *ot_head;
+        hd_fog_quad((uint32)(scrim->polygon_count - quads), render_points, render_colors, packet);
         packet[0] = prev & 0x00FFFFFF | 0x08000000;
         *ot_head = gpu_packet_link((uintptr)packet);
         packet += 9;
@@ -707,6 +718,23 @@ uint32 EGSDisplaySortFogScrim(const SVECTOR *vertices, const uint32 *colours, si
         matrix.m[component / 3][component % 3] = (sint16)(0u - (uint16)matrix.m[component / 3][component % 3]);
     }
     render_set_matrix(&matrix);
+    VIEW *render_view = NULL;
+    if (unscaled)
+    {
+        for (VIEW *view = views.first; view; view = view->pool_next)
+        {
+            if (render_view_ordering(render_frame.build_index + 2 * view->ordinal) == ordering)
+            {
+                render_view = view;
+                break;
+            }
+        }
+        if (!render_view)
+        {
+            abort();
+        }
+    }
+    hd_fog_begin(render_view, &matrix, fog_scrim.polygon_count, unscaled);
     scrim = &fog_scrim;
     EGSDisplaySortFog(scrim, (ordering->org + (uint32)depth));
     packets = GsGetWorkBase();
@@ -766,6 +794,7 @@ uint32 EGSDisplaySortFogScrim(const SVECTOR *vertices, const uint32 *colours, si
         packet = packets;
         packets += 4;
         AddPrim((ordering->org + (uint32)depth), packet);
+        hd_frame_span(packet, packet + 4);
         scrim = &fog_scrim;
         tpage = GetTPage(2, scrim->blend, 0, 0);
         draw_mode.tag = 0;

@@ -328,6 +328,7 @@ OBJECT_PARAMETERS *LevelCreateGOBJ(sint16 id, const ANIMATION_CLIPS *clips_overr
             desc = level_object_at(id);
             desc->flags = 0;
             desc->frame.node = NULL;
+            hd_frame_reset(&desc->frame);
             animation_create_simple(res, &desc->frame, 0x04000000, &anim, 0);
         }
         if (anim)
@@ -843,6 +844,7 @@ static OBJECT_PARAMETERS *keycard(sint16 id)
         desc = level_object_at(id);
         desc->flags = 0;
         desc->frame.node = NULL;
+        hd_frame_reset(&desc->frame);
         animation_create_simple(primary, &desc->frame, 0x04010000, &anim, 0);
         if (anim)
         {

@@ -2,20 +2,21 @@
 
 #include "system.h"
 
-#include <string.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "render.h"
 
-#include "voice.h"
 #include "psx_gpu.h"
+#include "voice.h"
 
 static uint32 video_initialized;
 static uint32 video_pal;
 
 static PsxVideoTiming game_video;
-static uint64 video_last_us;
-static uint64 video_fraction;
+static uint64 video_last_frame;
+static float video_last_phase;
+static double video_fraction;
 static uint32 video_hblanks;
 static uint32 video_field;
 
@@ -24,6 +25,12 @@ static uint32 video_wait_field;
 static uint32 video_status;
 static uint32 video_bound;
 static uint32 video_polling;
+static uint8 video_scheduled;
+
+void video_schedule(uint8 enabled)
+{
+    video_scheduled = enabled != 0;
+}
 
 void video_start_clock(void)
 {
@@ -42,7 +49,7 @@ static sint32 video_bind(const PsxCrtcState *initial, uint32 status)
     if (!psx_video_timing_validate(&next))
         return 0;
     game_video = next;
-    video_last_us = xport_timer_get();
+    video_last_phase = xport_frame_fract(&video_last_frame);
     video_fraction = 0;
     video_hblanks = 0;
     video_status = status;
@@ -57,9 +64,32 @@ static sint32 video_bind(const PsxCrtcState *initial, uint32 status)
     return psx_vblank_bind_host_counter(&video_field);
 }
 
+static uint64 video_clock_ticks(void)
+{
+    uint64 now;
+    float phase = xport_frame_fract(&now);
+    double elapsed = now >= video_last_frame ? (double)(now - video_last_frame) + phase - video_last_phase : 0.0;
+    video_last_frame = now;
+    video_last_phase = phase;
+    if (elapsed < 0.0)
+    {
+        elapsed = 0.0;
+    }
+    video_fraction += elapsed * (33868800.0 * FIELD_RATE_DENOMINATOR / FIELD_RATE_NUMERATOR);
+    uint64 ticks = 0;
+    while (video_fraction >= 2147483648.0)
+    {
+        ticks += 2147483648u;
+        video_fraction -= 2147483648.0;
+    }
+    uint32 remainder = (uint32)(sint32)video_fraction;
+    video_fraction -= remainder;
+    return ticks + remainder;
+}
+
 void video_poll(void)
 {
-    uint64 now, elapsed, ticks;
+    uint64 ticks;
     uint32 present_field = 0;
     if (!video_bound)
     {
@@ -71,13 +101,7 @@ void video_poll(void)
     watchdog_guard();
     video_polling = 1;
     xport_poll();
-    now = xport_timer_get();
-    elapsed = now >= video_last_us ? now - video_last_us : 0;
-    video_last_us = now;
-    ticks = elapsed / 1000000 * 33868800;
-    video_fraction += elapsed % 1000000 * 33868800;
-    ticks += video_fraction / 1000000;
-    video_fraction %= 1000000;
+    ticks = video_clock_ticks();
     while (ticks)
     {
         PsxCrtcStep step;
@@ -94,7 +118,8 @@ void video_poll(void)
             present_field = 1;
             if (video_status & 0x400000)
                 video_status ^= 0x80000000;
-            /* Canonical delivery owns audio, pads and the registered native callback */
+            /* Canonical delivery owns audio, pads and the registered native callback
+       */
             psx_vblank_signal();
             if (psx_vblank_failed())
                 abort();
@@ -111,10 +136,24 @@ void video_poll(void)
     watchdog_unguard();
 }
 
+void video_pause_for_movie(void)
+{
+    if (video_scheduled)
+    {
+        gpu_frame_end();
+    }
+}
+
 void video_resume_after_movie(void)
 {
+    if (video_scheduled)
+    {
+        gpu_frame_begin();
+    }
     if (video_bound)
-        video_last_us = xport_timer_get();
+    {
+        video_last_phase = xport_frame_fract(&video_last_frame);
+    }
 }
 
 static sint32 video_timing_sample(uint32 *timer1, uint32 *gpu_status)
@@ -153,7 +192,6 @@ static void wait(uint32 target)
     while ((sint32)video_field < (sint32)target)
     {
         xport_poll();
-        xport_timer_wait_frame(FIELD_RATE);
         video_poll();
     }
 }
@@ -165,6 +203,12 @@ uint32 video_sync(sint32 mode)
     elapsed = video_hblanks - video_wait_hblank & 0xFFFF;
     if (mode < 0)
         return video_field;
+    if (video_scheduled)
+    {
+        video_wait_field = video_field;
+        video_wait_hblank = video_hblanks;
+        return elapsed;
+    }
     if (mode == 1)
         return elapsed;
     wait(video_wait_field + (mode > 0 ? mode - 1u : 0));

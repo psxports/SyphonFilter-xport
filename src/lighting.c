@@ -314,13 +314,12 @@ static sint32 difference(uint32 left, uint32 right, uint32 site)
     return diff;
 }
 
-uint32 point_shade(uint32 colour, uint32 packed_xy, sint32 depth, uint32 falloff_shifts, sint32 intensity, sint32 threshold, uint32 light_mask, uint32 channel_mask)
+static uint8 light_increment(uint32 colour, uint32 packed_xy, sint32 depth, uint32 falloff_shifts, sint32 intensity, sint32 threshold, uint32 light_mask, uint32 *result)
 {
     uint32 xy_shift, depth_term, increment;
     sint32 dx, dy, brightness;
-    FUNCTION_MARKER(0x800D3B8C, "SCUS_942.40");
     if ((sint32)colour < 0)
-        return colour;
+        return 0;
     if (depth >= 256)
     {
         dx = (sint32)packed_xy >> (falloff_shifts & 31);
@@ -341,7 +340,7 @@ uint32 point_shade(uint32 colour, uint32 packed_xy, sint32 depth, uint32 falloff
     else
     {
         if (!depth)
-            return colour;
+            return 0;
         xy_shift = (falloff_shifts & 0xFF) + 1;
         if (depth < 128)
             ++xy_shift;
@@ -361,22 +360,43 @@ uint32 point_shade(uint32 colour, uint32 packed_xy, sint32 depth, uint32 falloff
     brightness = difference(brightness, depth_term >> (falloff_shifts >> 16 & 31), 0x800D3BD8);
     brightness = difference(brightness, dx, 0x800D3BDC);
     if (brightness < 0 || brightness < threshold)
-        return colour;
+        return 0;
     increment = (uint32)brightness << 1;
     if ((sint32)increment >= 255)
         increment = 255;
 apply_light:
     increment |= increment << 8;
     increment |= increment << 8;
-    return light_add(colour, increment & light_mask, channel_mask);
+    *result = increment & light_mask;
+    return 1;
 }
 
-static uint32 light_add(uint32 colour, uint32 inc, uint32 channel_mask)
+uint32 point_shade(uint32 colour, uint32 packed_xy, sint32 depth, uint32 falloff_shifts, sint32 intensity, sint32 threshold, uint32 light_mask, uint32 channel_mask)
+{
+    FUNCTION_MARKER(0x800D3B8C, "SCUS_942.40");
+    uint32 increment;
+    if (!light_increment(colour, packed_xy, depth, falloff_shifts, intensity, threshold, light_mask, &increment))
+    {
+        return colour;
+    }
+    return light_add(colour, increment, channel_mask);
+}
+
+uint32 light_shade(uint32 colour, uint32 packed_xy, sint32 depth, uint32 falloff_shifts, sint32 intensity, sint32 threshold, uint32 light_mask, uint32 channel_mask)
+{
+    uint32 increment;
+    if (!light_increment(colour, packed_xy, depth, falloff_shifts, intensity, threshold, light_mask, &increment))
+    {
+        return colour;
+    }
+    return light_sum(colour, increment, channel_mask);
+}
+
+uint32 light_sum(uint32 colour, uint32 inc, uint32 channel_mask)
 {
     uint32 rgb, overflow;
     sint64 sum;
-    FUNCTION_MARKER(0x800D3CB4, "SCUS_942.40");
-    xport_gte_write_data(25, colour & 0xFF000000);
+    const uint32 high = colour & 0xFF000000;
     sum = (sint64)(sint32)(colour & channel_mask) + (sint32)(inc & channel_mask);
     if (sum < -2147483648LL || sum > 2147483647LL)
         xport_mips_overflow_exception(0x800D3CD8);
@@ -388,7 +408,15 @@ static uint32 light_add(uint32 colour, uint32 inc, uint32 channel_mask)
         rgb = rgb & ~0x1FF00 | 0xFF00;
     if (overflow & 0x1000000)
         rgb = rgb & ~0x1FF0000 | 0xFF0000;
-    return rgb | xport_gte_read_data(25);
+    return rgb | high;
+}
+
+static uint32 light_add(uint32 colour, uint32 inc, uint32 channel_mask)
+{
+    FUNCTION_MARKER(0x800D3CB4, "SCUS_942.40");
+    xport_gte_write_data(25, colour & 0xFF000000);
+    uint32 result = light_sum(colour, inc, channel_mask);
+    return result | xport_gte_read_data(25);
 }
 
 typedef struct

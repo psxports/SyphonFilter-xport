@@ -46,6 +46,7 @@ typedef struct
     uint32 active;
     GAME_OBJECT *actor;
     uint8 footprint;
+    HD_EFFECT_HISTORY render;
 } DAMAGE_QUAD;
 
 typedef struct
@@ -58,7 +59,7 @@ typedef struct
 static DAMAGE_PENDING_RECORD *damage_pending_alloc(void);
 static void DamageGobjCAS2(sint16 victim, sint16 source, sint16 context, sint32 damage, sint32 impact, uint32 decal, const VEC4 *pos, const VEC3 *dir);
 static void iDamageShowParticle(sint32 source, GAME_OBJECT *actor, sint32 impact, const VEC4 *pos, const VEC3 *dir);
-static void EGSDisplaySortDamage(const DAMAGE_QUAD *quad, uint32 green, GsNativeOT *ot);
+static void EGSDisplaySortDamage(DAMAGE_QUAD *quad, uint32 green, GsNativeOT *ot);
 static uint32 add(uint32 left, uint32 right, uint32 site);
 
 static DAMAGE_QUADS marks = {.reset = 1};
@@ -97,6 +98,8 @@ sint32 EGSDisplayRegisterDamage(const VEC3 *pos, const VEC3 *n, const VEC3 *guid
     if (marks.cursor == DAMAGE_QUAD_COUNT)
         marks.cursor = 0;
     quad->active = 1;
+    hd_effect_reset(&quad->render);
+    hd_effect_image(&quad->render, u * 2, v & 255, w * 2, h);
     quad->actor = actor;
     quad->footprint = footprint;
     uint32 top_v = (v & 255) << 8;
@@ -1493,7 +1496,7 @@ sint32 ObjectRemoveAndIgnoreBulletHoles(GAME_OBJECT *actor)
     return (sint32)reply;
 }
 
-static void EGSDisplaySortDamage(const DAMAGE_QUAD *quad, uint32 green, GsNativeOT *ot)
+static void EGSDisplaySortDamage(DAMAGE_QUAD *quad, uint32 green, GsNativeOT *ot)
 {
     uint32 *packet, *ot_entry;
     uint32 command, uv, link, sz0, sz1, sz2, depth_sum, idx;
@@ -1520,24 +1523,47 @@ static void EGSDisplaySortDamage(const DAMAGE_QUAD *quad, uint32 green, GsNative
     xport_gte_execute(0x1400006);
     if ((sint32)xport_gte_read_data(24) < 0)
         return;
-    render_packet_require_output(packet, 40);
-    packet[1] = command;
-    for (idx = 0; idx < 3; ++idx)
+    uint8 native = hd_native();
+    render_packet_require_output(packet, native ? 4 : 40);
+    if (!native)
     {
-        packet[2 + 2 * idx] = xport_gte_read_data(12 + idx);
-        uv = quad->uv[idx];
-        packet[3 + 2 * idx] = uv;
+        packet[1] = command;
+        for (idx = 0; idx < 3; ++idx)
+        {
+            packet[2 + 2 * idx] = xport_gte_read_data(12 + idx);
+            uv = quad->uv[idx];
+            packet[3 + 2 * idx] = uv;
+        }
     }
     xport_gte_write_data(0, quad->vertices[2].u[0] | (uint32)quad->vertices[2].u[1] << 16);
     xport_gte_write_data(1, quad->vertices[2].u[2]);
     xport_gte_execute(0x180001);
-    packet[8] = xport_gte_read_data(14);
-    packet[9] = quad->uv[3];
+    if (!native)
+    {
+        packet[8] = xport_gte_read_data(14);
+        packet[9] = quad->uv[3];
+    }
     ot_entry = render_ordering_slot(&ot_target, depth & 0xFFFC);
     link = *ot_entry;
-    packet[0] = link & 0x00FFFFFF | 0x09000000;
+    packet[0] = link & 0x00FFFFFF | (native ? 0 : 0x09000000);
+    static const uint8 render_order[4] = {0, 1, 3, 2};
+    VECTORF render_points[4];
+    POLY_FT4 render_material = {0};
+    render_material.rgbc.rgbc = command;
+    for (uint32 i = 0; i < 4; ++i)
+    {
+        const VEC3S *point = &quad->vertices[render_order[i]];
+        render_points[i] = (VECTORF){point->v[0], point->v[1], point->v[2]};
+        render_material.p[i].uv.u = (uint8)quad->uv[i];
+        render_material.p[i].uv.v = (uint8)(quad->uv[i] >> 8);
+        render_material.p[i].attr = (uint16)(quad->uv[i] >> 16);
+    }
+    hd_quad_capture(&quad->render, render_points, command);
+    HD_EFFECT_HISTORY render = quad->render;
+    render.color = render.previous_color = (CVECTOR){(uint8)command, (uint8)(command >> 8), (uint8)(command >> 16), 0};
+    hd_quad_packet(view_at(views.current_index), &render, &render_material, packet);
     *ot_entry = gpu_packet_link((uintptr)packet);
-    GsSetWorkBase(packet + 10);
+    GsSetWorkBase(packet + (native ? 1 : 10));
 }
 
 static uint32 add(uint32 left, uint32 right, uint32 site)
@@ -1778,6 +1804,7 @@ sint32 InitDamagePolys(void)
         quad->active = 0;
         quad->actor = NULL;
         quad->footprint = 0;
+        hd_effect_reset(&quad->render);
     }
     marks.cursor = 0;
     return -56;

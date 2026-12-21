@@ -2,6 +2,7 @@
 #define ACTOR_H
 
 #include "object.h"
+#include "hd.h"
 
 intptr actor_delay_health_restore(GAME_OBJECT *actor, sint32 ticks);
 
@@ -99,6 +100,7 @@ struct CHARACTER_MOVEMENT
     uint32 ground_height;
     uint8 shadow_valid;
     MATRIX shadow_matrix;
+    HD_EFFECT_HISTORY shadow_render;
 };
 
 struct ACTOR_MOVEMENT
@@ -218,5 +220,6 @@ uint32 ShadowInit(void);
 sint32 ShadowProcess(void);
 sint32 ShadowCalculateProjectionMatrix(const VEC4 *normal, MATRIX *matrix);
 LIST_NODE *shadow_request(GAME_OBJECT *actor);
+const HD_EFFECT_HISTORY *actor_shadow_render(const void *visual);
 
 #endif

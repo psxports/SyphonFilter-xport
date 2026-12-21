@@ -4,6 +4,107 @@
 #include "game.h"
 #include "path.h"
 #include "events.h"
+#include <math.h>
+
+static float path_slope(float a, float b, float left, float right)
+{
+    if (a * b <= 0.0f || left <= 0.0f || right <= 0.0f)
+    {
+        return 0.0f;
+    }
+    float w0 = 2.0f * right + left, w1 = right + 2.0f * left;
+    return (w0 + w1) / (w0 / a + w1 / b);
+}
+
+static void path_cubic(float a, float b, float va, float vb, float t, float *point, float *velocity)
+{
+    float t2 = t * t, t3 = t2 * t;
+    *point = (2.0f * t3 - 3.0f * t2 + 1.0f) * a + (t3 - 2.0f * t2 + t) * va + (-2.0f * t3 + 3.0f * t2) * b + (t3 - t2) * vb;
+    *velocity = (6.0f * t2 - 6.0f * t) * a + (3.0f * t2 - 4.0f * t + 1.0f) * va + (-6.0f * t2 + 6.0f * t) * b + (3.0f * t2 - 2.0f * t) * vb;
+}
+
+uint8 path_render(const GAME_OBJECT *leader, const GAME_OBJECT *subject, VECTORF *point, VECTORF *velocity)
+{
+    uint8 *timing = NULL, *track = NULL;
+    uint32 unused;
+    if (!leader || !subject || !leader->movement || !leader->animation || !leader->animation->frame || !LevelGetPathInfo(leader->identity, &unused, &timing) || !timing || !LevelGetPathInfo(subject->identity, &unused, &track) || !track)
+    {
+        return 0;
+    }
+    sint32 count = path_track_count(timing);
+    if (count < 2 || path_track_count(track) < count)
+    {
+        return 0;
+    }
+    const ACTOR_MOVEMENT *movement = leader->movement;
+    sint32 end = movement->path_point;
+    if (end < 0 || end >= count || movement->path_reverse && end != count - 1)
+    {
+        return 0;
+    }
+    if (end == 0)
+    {
+        end = 1;
+    }
+    const MATRIX *frame = &leader->animation->frame->world;
+    if (end > 1 && !movement->path_reverse && !movement->path_ticks)
+    {
+        const SVECTOR *a = path_track_vertex(timing, (uint32)(end - 2));
+        const SVECTOR *b = path_track_vertex(timing, (uint32)(end - 1));
+        float x = (float)b->vx - a->vx, y = (float)b->vy - a->vy, z = (float)b->vz - a->vz;
+        float span = x * x + y * y + z * z;
+        float progress = ((float)frame->t[0] - a->vx) * x + (-(float)frame->t[1] - a->vy) * y + ((float)frame->t[2] - a->vz) * z;
+        // the walker advances its index before completing the incoming segment
+        if (progress >= 0.0f && progress < span)
+        {
+            --end;
+        }
+    }
+    sint32 indices[4] = {end > 1 ? end - 2 : 0, end - 1, end, end + 1 < count ? end + 1 : end};
+    float p[4][3], lengths[3];
+    for (uint32 i = 0; i < 4; ++i)
+    {
+        const SVECTOR *v = path_track_vertex(track, (uint32)indices[i]);
+        p[i][0] = (float)v->vx;
+        p[i][1] = (float)v->vy;
+        p[i][2] = (float)v->vz;
+    }
+    for (uint32 i = 0; i < 3; ++i)
+    {
+        const SVECTOR *a = path_track_vertex(timing, (uint32)indices[i]);
+        const SVECTOR *b = path_track_vertex(timing, (uint32)indices[i + 1]);
+        float x = (float)b->vx - a->vx, y = (float)b->vy - a->vy, z = (float)b->vz - a->vz;
+        lengths[i] = sqrtf(x * x + y * y + z * z);
+    }
+    float t = 0.0f;
+    const SVECTOR *a = path_track_vertex(timing, (uint32)(end - 1));
+    const SVECTOR *b = path_track_vertex(timing, (uint32)end);
+    if (lengths[1] > 0.0f)
+    {
+        float x = (float)b->vx - a->vx, y = (float)b->vy - a->vy, z = (float)b->vz - a->vz;
+        t = (((float)frame->t[0] - a->vx) * x + (-(float)frame->t[1] - a->vy) * y + ((float)frame->t[2] - a->vz) * z) / (lengths[1] * lengths[1]);
+        t = fminf(1.0f, fmaxf(0.0f, t));
+    }
+    if (movement->path_reverse)
+    {
+        t = 1.0f;
+    }
+    float speed = movement->path_reverse ? 0.0f : (float)movement->path_speed;
+    float value[3], derivative[3];
+    for (uint32 axis = 0; axis < 3; ++axis)
+    {
+        float d = lengths[1] > 0.0f ? (p[2][axis] - p[1][axis]) / lengths[1] : 0.0f;
+        float left = lengths[0] > 0.0f ? (p[1][axis] - p[0][axis]) / lengths[0] : 0.0f;
+        float right = lengths[2] > 0.0f ? (p[3][axis] - p[2][axis]) / lengths[2] : 0.0f;
+        float va = path_slope(left, d, lengths[0], lengths[1]);
+        float vb = path_slope(d, right, lengths[1], lengths[2]);
+        path_cubic(p[1][axis], p[2][axis], va * lengths[1], vb * lengths[1], t, &value[axis], &derivative[axis]);
+        derivative[axis] *= lengths[1] > 0.0f ? speed / lengths[1] : 0.0f;
+    }
+    *point = (VECTORF){value[0], value[1], value[2]};
+    *velocity = (VECTORF){derivative[0], derivative[1], derivative[2]};
+    return 1;
+}
 
 static intptr path_update(GAME_OBJECT *actor, sint32 type);
 

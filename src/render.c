@@ -4,12 +4,13 @@
 
 #include "graphics.h"
 
-#include "system.h"
+#include "emd.h"
+#include "hmd.h"
 #include "interface.h"
 #include "psx_gpu.h"
-#include "emd.h"
 #include "render.h"
-#include "hmd.h"
+#include "system.h"
+#include "particle.h"
 
 static sint32 iEGSDisplaySort(VIEW *view, sint8 update);
 static sint32 EGSDisplayDraw(void);
@@ -71,7 +72,6 @@ RENDER_FRAME render_frame = {
     .alternate_view_pending = 1,
     .sort_level = 0xFFFFFFFF,
 };
-static const sint16 render_minimum_vblanks = 3;
 RENDER_FOG render_fog = {.configured_parameters = 0x000107FF};
 GsF_LIGHT render_reference_light;
 const GsF_LIGHT render_scene_light = {2400, 0, 2400, 0, 0, 0, 0};
@@ -89,7 +89,7 @@ uint32 EGSDisplaySort(uint32 enabled, sint32 elapsed)
     FLASHLIGHT *light;
     uint32 prev_present, watchdog_stamp, light_y, ordered, flash_sample, delay_sample;
     VIEW *view;
-    sint32 view_idx, build_idx, fog_ordering, available, prim_count, submitted, capacity, deadline, vblank;
+    sint32 view_idx, build_idx, fog_ordering, available, prim_count, submitted, capacity;
     if (render_packets.timeout != timeout && initial_views >= 3)
     {
         render_packets_set_timeout(timeout);
@@ -307,21 +307,6 @@ uint32 EGSDisplaySort(uint32 enabled, sint32 elapsed)
         EGSDeviceRender();
         return 1;
     }
-    if (render_frame.scene_enabled)
-    {
-        do
-        {
-            vblank = video_sync(-1);
-            if (active)
-            {
-                deadline = render_frame.last_present_vblank + render_minimum_vblanks;
-            }
-            else
-                deadline = render_frame.last_present_vblank + 2;
-        } while (vblank < deadline);
-    }
-    else
-        video_sync(2);
     render_frame.last_present_vblank = video_sync(-1);
     if (timeout)
     {
@@ -438,6 +423,11 @@ void EGSDisplaySetTerrainFog(sint16 depth, sint32 strength)
     render_fog.configured_parameters = ((uint32)strength << 16) + depth;
 }
 
+static uint8 render_screen_visual(const void *visual)
+{
+    return particle_visual_owner(visual) == NULL && actor_shadow_render(visual) == NULL && interface_cursor_history(visual) == NULL;
+}
+
 static sint32 iEGSDisplaySort(VIEW *view, sint8 update)
 {
     LIST_NODE *sprites, *primitives, *lines;
@@ -476,7 +466,11 @@ static sint32 iEGSDisplaySort(VIEW *view, sint8 update)
             spr->depth = limit - 1;
         if (spr->image.tpage < 32)
         {
-            if ((uint8)view->ordinal == 1)
+            if (hd_native() && !render_screen_visual(spr))
+            {
+                hd_sprite(view, &spr->image, render_view_ordering((sint16)render_frame.ordering_index), spr->depth);
+            }
+            else if ((uint8)view->ordinal == 1)
             {
                 ordering_idx = (sint16)render_frame.ordering_index;
                 depth = (uint16)spr->depth;
@@ -495,6 +489,14 @@ static sint32 iEGSDisplaySort(VIEW *view, sint8 update)
                 GsSetWorkBase(work + 2);
                 GsSortSpriteNative(&spr->image, render_view_ordering(ordering_idx), (uint16)depth);
             }
+        }
+        if (render_screen_visual(spr))
+        {
+            hd_ui_span(view, work, GsGetWorkBase(), interface_anchor(spr));
+        }
+        else if (spr->image.tpage < 32 && GsGetWorkBase() > work + ((uint8)view->ordinal == 1 ? 0 : 2))
+        {
+            hd_effect_packet(view, spr, (uint8)view->ordinal == 1 ? work : work + 2);
         }
         sprites = sprites->next;
     }
@@ -523,6 +525,7 @@ static sint32 iEGSDisplaySort(VIEW *view, sint8 update)
         render_packet_require_output(work, 32);
         ordering_idx = (sint16)render_frame.ordering_index;
         GsSortGLineNative(&line->image, render_view_ordering(ordering_idx), 1);
+        hd_ui_span(view, work, GsGetWorkBase(), 0);
         lines = lines->next;
     }
     uint32 *work = GsGetWorkBase();
@@ -550,15 +553,48 @@ static sint32 iEGSDisplaySort(VIEW *view, sint8 update)
                 render_frame.packets_exhausted = 1;
                 break;
             }
-            render_packet_require_output(work, packet_words * sizeof(uint32));
-            memcpy(work, &prim->packet, packet_words * sizeof(uint32));
+            uint8 screen = render_screen_visual(prim);
+            uint8 native = hd_native() && !screen;
+            render_packet_require_output(work, native ? 4 : packet_words * sizeof(uint32));
             if (prim->depth >= limit)
                 prim->depth = limit - 1;
             ordering_idx = (sint16)render_frame.ordering_index;
             depth = prim->depth;
             RENDER_OT_TARGET target = {render_view_ordering(ordering_idx), 0};
-            AddPrim(render_ordering_slot(&target, (sint32)(4 * depth)), work);
-            work += packet_words;
+            if (native)
+            {
+                hd_anchor(work, target.table, depth);
+            }
+            else
+            {
+                memcpy(work, &prim->packet, packet_words * sizeof(uint32));
+                AddPrim(render_ordering_slot(&target, (sint32)(4 * depth)), work);
+            }
+            if (screen)
+            {
+                hd_ui_span(view, work, work + packet_words, interface_anchor(prim));
+            }
+            else
+            {
+                const HD_EFFECT_HISTORY *shadow = actor_shadow_render(prim);
+                const HD_CURSOR *cursor = interface_cursor_history(prim);
+                if (cursor)
+                {
+                    hd_cursor_packet(view, cursor, &prim->packet.line_f, work);
+                }
+                else if (shadow)
+                {
+                    if (!native)
+                    {
+                        hd_quad_packet(view, shadow, &prim->packet.ft4, work);
+                    }
+                }
+                else
+                {
+                    hd_effect_packet(view, prim, work);
+                }
+            }
+            work += native ? 1 : packet_words;
             if ((flags & 0x06000000) == 0x02000000)
             {
                 sint32 blend = 0;
@@ -830,10 +866,20 @@ uint32 EGSDisplayInit(void)
     FUNCTION_MARKER(0x800C794C, "SCUS_942.40");
     EGSListInit();
     EGSHAnimationInit();
-    GsNativeOT *ordering = render_view_ordering(render_frame.present_index);
-    // the cold view has no allocated ordering tail
-    if (ordering->tag)
-        GsSortClearNative(0, 0, 0, ordering->tag);
+    for (VIEW *view = views.first; view; view = view->pool_next)
+    {
+        view->ordering_enabled = 0;
+        for (uint32 frame = 0; frame < 2; ++frame)
+        {
+            if (view->ordering[frame].org)
+            {
+                GsClearOtNative(0, 0, &view->ordering[frame]);
+            }
+        }
+    }
+    render_frame_ordering_init();
+    GsNativeOT *ordering = render_frame_ordering(render_frame.present_index);
+    GsSortClearNative(0, 0, 0, ordering->tag);
     EGSDeviceRender();
     EGSDeviceRender();
     view_reset();
@@ -843,7 +889,6 @@ uint32 EGSDisplayInit(void)
         view->ordering_enabled = 0;
         view = view->pool_next;
     }
-    render_frame_ordering_init();
     animation_prim_budget = 0;
     camera_face_animation.sort_mode = 0;
     camera_face_animation.faces = NULL;
@@ -1229,6 +1274,7 @@ void packet_split_gt4(uint32 *polygon, uint32 **cursor, const RENDER_OT_TARGET *
         packet += 13;
     }
     *cursor = packet;
+    hd_packet_split(polygon, children, 2, 1);
     if (budget & 0xFF)
     {
         for (child = 0; child < 2; ++child)
@@ -1489,6 +1535,7 @@ void iegsSubdivideH4(uint32 *polygon, uint32 **cursor, const RENDER_OT_TARGET *o
             packet += 13;
     }
     *cursor = packet;
+    hd_packet_split(polygon, children, child_count, 0);
     if (!(budget & 0xFF))
         return;
     for (child = 0; child < child_count; ++child)
@@ -2075,7 +2122,8 @@ static HMD_TRANSFORM_CACHE hmd_transform_cache;
 
 void hmd_transform_begin(void)
 {
-    /* snapshot both matrices before per-part GTE operations modify control registers */
+    /* snapshot both matrices before per-part GTE operations modify control
+   * registers */
     memcpy(hmd_transform_cache.light_words, gs_get_light_directions(), sizeof(hmd_transform_cache.light_words));
     memcpy(hmd_transform_cache.view_words, gs_get_view_matrix(), sizeof(hmd_transform_cache.view_words));
 }
@@ -2505,9 +2553,11 @@ static const uint32 infrared_trail_colours[3] = {0x20621A05, 0x20956807, 0x20ABA
 
 void infrared_reset_loans(void)
 {
+    hd_infrared_reset();
     memset(infrared.rings, 0, sizeof(infrared.rings));
     hmd_submission.limit = NULL;
     hmd_submission.exhausted = 0;
+    hmd_submission.infrared = 0;
 }
 
 uint32 EGSDisplayInfraredOn(VIEW *view, sint32 mode)
@@ -2536,6 +2586,7 @@ uint32 EGSDisplayInfraredOff(VIEW *view)
 sint32 InitImages(void)
 {
     FUNCTION_MARKER(0x800D0000, "SCUS_942.40");
+    hd_infrared_reset();
     for (uint32 idx = 0; idx < INFRARED_RING_COUNT; ++idx)
     {
         infrared.rings[idx].begin = NULL;
@@ -2546,6 +2597,11 @@ sint32 InitImages(void)
 
 void infrared_sort_trails(void)
 {
+    if (hd_native())
+    {
+        hd_infrared_trails(infrared.next_ring, infrared_trail_colours);
+        return;
+    }
     for (uint32 trail = 1; trail < 4; ++trail)
     {
         uint32 idx = (infrared.next_ring + trail) % INFRARED_RING_COUNT;

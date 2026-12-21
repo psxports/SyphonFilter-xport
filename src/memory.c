@@ -1,6 +1,7 @@
 #include "game.h"
 
 #include "memory.h"
+#include "hd.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -38,6 +39,8 @@ static uint32 mark_offset(const void *mark)
 
 uint32 memory_init(uint32 bytes)
 {
+    hd_scene_release();
+    hd_reset();
     FUNCTION_MARKER(0x800DE388, "SCUS_942.40");
     if (!bytes || bytes > 0x7FFFFFFF || arena.base && bytes != arena.capacity)
     {
@@ -141,6 +144,7 @@ uint32 memory_clear_below(void *end)
 
 void memory_release(void)
 {
+    hd_free();
     cas_release_all();
     player_animation_res_release();
     if (arena.base)

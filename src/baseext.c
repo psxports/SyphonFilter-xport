@@ -1870,6 +1870,7 @@ uint32 ParticleUpdateSnow(PARTICLE_EFFECT *effect)
         particle = &particle_system.particles[idx];
         if (((sint32)particle->position.u[1]) < floor_y)
         {
+            hd_effect_reset(&particle->render);
             jitter = randPSX();
             particle->position.u[1] = floor_y + 4u * idx + 500;
             particle->position.u[0] = center_x + (jitter & 1023) - 511;
@@ -1878,16 +1879,28 @@ uint32 ParticleUpdateSnow(PARTICLE_EFFECT *effect)
         }
         pos_coord = particle->position.u[0];
         if ((sint32)pos_coord < (sint32)(center_x - 511))
+        {
+            hd_effect_reset(&particle->render);
             particle->position.u[0] = pos_coord + 1023;
+        }
         pos_coord = particle->position.u[0];
         if ((sint32)(center_x + 511) < (sint32)pos_coord)
+        {
+            hd_effect_reset(&particle->render);
             particle->position.u[0] = pos_coord - 1023;
+        }
         pos_coord = particle->position.u[2];
         if ((sint32)pos_coord < (sint32)(center_z - 511))
+        {
+            hd_effect_reset(&particle->render);
             particle->position.u[2] = pos_coord + 1023;
+        }
         pos_coord = particle->position.u[2];
         if ((sint32)(center_z + 511) < (sint32)pos_coord)
+        {
+            hd_effect_reset(&particle->render);
             particle->position.u[2] = pos_coord - 1023;
+        }
         angle = particle->phase;
         particle->position.u[0] += (uint32)((sint32)(particle_system.wind_x - idx + 40) >> 4);
         particle->position.u[1] = particle->position.u[1] + fall_step - ((idx - 40) >> 4);
@@ -1947,6 +1960,9 @@ uint32 ParticleUpdateSnow(PARTICLE_EFFECT *effect)
         particle->visual.primitive.packet.f3.p[2].xy = (x & 0xFFFF) - (y << 16);
         particle->visual.primitive.packet.f3.rgbc.rgbc = color & 0xFFFFFF | 0x20000000;
         particle->visual.primitive.packet.f3.rgbc.code = (uint8)(particle->visual.primitive.packet.f3.rgbc.code | 2);
+        VECTORF render_center = {(sint32)particle->position.u[0], -(float)(sint32)particle->position.u[1], (sint32)particle->position.u[2]};
+        sint32 render_angles[3] = {angle, angle + particle->vertices[1].polar.angle, angle + particle->vertices[2].polar.angle};
+        hd_billboard_capture(&particle->render, &render_center, 2, render_angles, color);
         idx = particle->next;
     } while (idx >= 0);
     return (uint32)idx << 1;

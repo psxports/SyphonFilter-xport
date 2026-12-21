@@ -60,7 +60,9 @@ void graphics_draw(uint32 *ot)
         abort();
     }
     active = 1;
+    hd_order_begin();
     DrawOTag(ot);
+    hd_order_end();
     if (gpu_transfer_observation_failed() || gpu_linked_submit_failed() || xport_memory_error() != XPORT_MEMORY_ERROR_NONE)
     {
         DEBUG_OUTPUT(fprintf(stderr, "SF: Native ordering table submission failed at %p\n", (void *)ot));
@@ -517,6 +519,7 @@ uint32 EGSDisplaySortFade(uint32 *head, sint16 frame, const sint32 *scene_tick)
     }
     setRGB0(tile, colour, colour, colour);
     AddPrim(head, tile);
+    hd_frame_span((const uint32 *)tile, (const uint32 *)(tile + 1));
     AddPrim(head, mode);
     return *head;
 }
@@ -732,6 +735,7 @@ void view_reset(void)
         view->sprites = NULL;
         view->lines = NULL;
         view->primitives = NULL;
+        view->render = (HD_VIEW){0};
     }
 }
 
@@ -788,6 +792,7 @@ sint32 view_create(const MATRIX *reference, const VEC3 *offset, uint16 projectio
         return result;
     view->share_mode = -1;
     view->projection = projection;
+    view->render = (HD_VIEW){0};
     view->layer = layer;
     view->rect = rect;
     view->ordinal = (uint8)idx;

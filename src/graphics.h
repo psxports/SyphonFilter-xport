@@ -27,6 +27,7 @@ struct VIEW
     ANIMATION *reference;
     sint32 share_mode;
     uint16 projection;
+    HD_VIEW render;
     uint16 flags;
     uint16 draw_count;
     uint16 object_count;

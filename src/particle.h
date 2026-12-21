@@ -87,7 +87,11 @@ typedef struct
     PARTICLE_VERTEX_PARAMETERS vertices[3];
     uint16 phase;
     uint16 step;
+    HD_EFFECT_HISTORY render;
 } PARTICLE;
+
+PARTICLE *particle_visual_owner(const void *visual);
+void particle_line_capture(PARTICLE *particle, const VEC3 *start, const VEC3 *end, const float offsets[2][2]);
 
 typedef struct
 {
