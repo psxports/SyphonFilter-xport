@@ -1220,15 +1220,7 @@ const INTERFACE_METER_STYLE interface_meter_styles[INTERFACE_METER_QUADS] = {
 sint8 interface_anchor(const void *visual)
 {
     uintptr address = (uintptr)visual;
-    if (address - (uintptr)&interface_meter < sizeof(interface_meter) ||
-        address - (uintptr)interface_countdown.glyphs < sizeof(interface_countdown.glyphs) ||
-        address - (uintptr)interface_panel_lines < sizeof(interface_panel_lines) ||
-        address - (uintptr)interface_panel_fill < sizeof(interface_panel_fill) ||
-        address - (uintptr)interface_panel_direction < sizeof(interface_panel_direction) ||
-        address - (uintptr)interface_panel_outline < sizeof(interface_panel_outline) ||
-        visual == &interface_panel_wedge || visual == &interface_radar.heading ||
-        visual == &interface_radar.chase || visual == &interface_radar.selected ||
-        visual == &interface_indicator.quad)
+    if (address - (uintptr)&interface_meter < sizeof(interface_meter) || address - (uintptr)interface_countdown.glyphs < sizeof(interface_countdown.glyphs) || address - (uintptr)interface_panel_lines < sizeof(interface_panel_lines) || address - (uintptr)interface_panel_fill < sizeof(interface_panel_fill) || address - (uintptr)interface_panel_direction < sizeof(interface_panel_direction) || address - (uintptr)interface_panel_outline < sizeof(interface_panel_outline) || visual == &interface_panel_wedge || visual == &interface_radar.heading || visual == &interface_radar.chase || visual == &interface_radar.selected || visual == &interface_indicator.quad)
     {
         return -1;
     }

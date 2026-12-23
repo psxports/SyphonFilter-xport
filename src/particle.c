@@ -3641,6 +3641,7 @@ static void ParticleUpdateTracer(PARTICLE_EFFECT *effect)
         order_depth += (uint32)((sint8)effect->depth_bias) - 16;
         particle->visual.primitive.depth = ((sint32)order_depth < 0 ? 0 : order_depth);
         particle_line_capture(particle, &point, &particle->position.xyz, NULL);
+        particle->render.line.additive = 1;
         goto move_particle;
     clipped:
         particle->visual.primitive.packet.line_g.p[1].xy.xy = 0x04000400;

@@ -28,6 +28,7 @@ struct VIEW
     sint32 share_mode;
     uint16 projection;
     HD_VIEW render;
+    HD_LETTERBOX letterbox;
     uint16 flags;
     uint16 draw_count;
     uint16 object_count;

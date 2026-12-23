@@ -30,18 +30,21 @@ uint32 EGSDeviceControllerPoll(void)
     analog();
     for (sint32 port = 0; port < 2; ++port)
     {
+        // refresh the shared SDK packet at the existing20Hz game poll
+        uint16 released = (uint16)~PadRead(port);
+        pad_publish(port, 1, (uint16)(released >> 8 | released << 8));
         uint8 *packet = controller_input.wire[port];
         CONTROLLER_RECORD *pad = &controller_input.pads[4 * port];
         if (packet[1] == 128)
         {
-            controller_input_decode(pad, packet + 2, port);
-            controller_input_decode(pad + 1, packet + 10, port);
-            controller_input_decode(pad + 2, packet + 18, port);
-            controller_input_decode(pad + 3, packet + 26, port);
+            controller_input_decode(pad, packet + 2, port << 4);
+            controller_input_decode(pad + 1, packet + 10, port << 4);
+            controller_input_decode(pad + 2, packet + 18, port << 4);
+            controller_input_decode(pad + 3, packet + 26, port << 4);
         }
         else
         {
-            controller_input_decode(pad, packet, port);
+            controller_input_decode(pad, packet, port << 4);
             pad[1].kind = 0;
             pad[2].kind = 0;
             pad[3].kind = 0;
@@ -86,9 +89,7 @@ static intptr controller_input_decode(CONTROLLER_RECORD *pad, const uint8 *packe
     FUNCTION_MARKER(0x800D7AEC, "SCUS_942.40");
     if (packet[0] == 255)
     {
-        pad->status = 255;
-        pad->kind = 0;
-        pad->buttons = 0;
+        *pad = (CONTROLLER_RECORD){.status = 255};
         return 255;
     }
     pad->status = packet[0];
@@ -101,8 +102,7 @@ static intptr controller_input_decode(CONTROLLER_RECORD *pad, const uint8 *packe
     pad->left_x = packet[6];
     pad->left_y = packet[7];
     sint32 state = PadGetState(port);
-    sint32 mode = PadInfoMode(port, 2, 0);
-    if (mode && controller_rumble.enabled && state == 6)
+    if (PadInfoAct(port, -1, 0) >= 2 && state == 6)
     {
         if (PadSetActAlign(port, controller_rumble.alignment))
             PadSetAct(port, controller_rumble.amplitude, 2);

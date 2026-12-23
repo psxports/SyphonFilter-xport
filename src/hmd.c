@@ -430,7 +430,10 @@ static void DoSortHMD(const ANIMATION_RESOURCE *model, sint32 packed_mode, const
     hd_model(view_at(views.current_index), anim, model, packed_mode);
     if (hd_native())
     {
-        hmd_native_lights(model, anim, (uint8)format);
+        const ANIMATION_RESOURCE *detail = hd_model_source(anim, model);
+        uint32 detail_tag;
+        animation_res_file_read(detail, 0, &detail_tag, sizeof(detail_tag));
+        hmd_native_lights(detail, anim, (uint8)(detail_tag & 1));
         hd_mesh(view_at(views.current_index), ordering->table, ordering->origin);
     }
     else if (format)
@@ -732,6 +735,19 @@ static void vertex(const ANIMATION_RESOURCE *res, uint32 value, uint32 shift, ui
     }
 }
 
+static const MATRIX *billboard_matrix(const MATRIX *source, const sint16 basis[3][3], MATRIX *matrix)
+{
+    *matrix = *source;
+    for (uint32 row = 0; row < 3; ++row)
+    {
+        for (uint32 column = 0; column < 3; ++column)
+        {
+            matrix->m[row][column] = (row + column) & 1 ? (sint16)-basis[row][column] : basis[row][column];
+        }
+    }
+    return matrix;
+}
+
 static sint32 EGSDisplaySortGMD(const ANIMATION_RESOURCE *res, uint32 object_flags, const RENDER_OT_TARGET *ordering, sint32 render_flags)
 {
     FUNCTION_MARKER(0x800CF0E4, "SCUS_942.40");
@@ -897,7 +913,6 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
     ANIMATION *level_sector;
     uint32 level_sector_flags, camera_sector_flags, same_sector_flags = 0;
     ANIMATION *camera_sector;
-    FRAME *frame;
     VEC3 pos;
     RENDER_OT_TARGET ordering;
     sint32 fog_start, fog_end;
@@ -977,6 +992,8 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
         uint8 extra = 0;
         uint32 saved_colour[3];
         uint8 render_flags;
+        MATRIX billboard;
+        const MATRIX *display_world = &anim->frame->world;
         sint32 light_r = 0, light_g = 0, light_b = 0;
         sint32 fade_end = fog_end, fade_span = (uint32)fog_end - (uint32)fog_start, far_limit, depth;
         sint32 r, g, b, bias;
@@ -999,23 +1016,9 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
                 counterpart = anim->attachment;
                 if (counterpart)
                     far_limit = 4500;
-                else if (master->far_res)
+                else if (!hd_native() && master->far_res)
                 {
-                    frame = anim->frame;
-                    if (frame->node)
-                        frame_set_rotation_coefficients(frame, 0, basis_coeffs);
-                    else
-                    {
-                        frame->world.m[0][0] = basis_coeffs[0][0];
-                        for (uint32 idx = 1; idx < 9; ++idx)
-                        {
-                            uint16 coefficient = basis_coeffs[idx / 3][idx % 3];
-                            frame = anim->frame;
-                            if (idx == 1 || idx == 3 || idx == 5 || idx == 7)
-                                coefficient = (uint16)-coefficient;
-                            frame->world.m[idx / 3][idx % 3] = (sint16)coefficient;
-                        }
-                    }
+                    display_world = billboard_matrix(&anim->frame->world, basis_coeffs, &billboard);
                 }
             }
         }
@@ -1085,7 +1088,7 @@ void SortGs(VIEW *view, LIST_NODE *node, sint32 index)
             fade_end = (uint32)fade_end + (uint32)(fade_end >> 1);
             fade_span = (uint32)fade_end - (uint32)fog_start;
         }
-        EGSDisplayTMDSetupGTE(&anim->frame->world);
+        EGSDisplayTMDSetupGTE(display_world);
         depth = EGSDisplayTMDOnScreen(far_limit, (((uint32)anim->flags[2] & 0x20) ? 1024 : view_mode ? 140 : 400));
         if (!(anim->flags[2] & 0x40))
         {
@@ -1463,7 +1466,7 @@ void SortHMDs(VIEW *view, LIST_NODE *node, sint32 ot_idx)
             {
                 goto next_candidate;
             }
-            if ((sint16)depth >= 512 && master->far_res)
+            if (!hd_native() && (sint16)depth >= 512 && master->far_res)
             {
                 sint32 lod_distance = 1024 - (sint16)depth;
                 if (lod_distance < 0)

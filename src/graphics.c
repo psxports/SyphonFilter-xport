@@ -304,6 +304,7 @@ sint32 graphics_upload(PSX_RECT *rect, RESOURCE_SPAN pix)
         rect->h = GPU_VRAM_HEIGHT;
     if (rect->w < 0 || rect->h < 0)
         abort();
+    texture_material_invalidate(rect);
     status = gpu_load_image_span(rect, pix.data, pix.bytes);
     if (status < 0 || gpu_transfer_observation_failed())
         abort();
@@ -552,6 +553,7 @@ static intptr iEGSDisplayToLetterbox(const LETTERBOX_COMPLETION *completion)
     for (uint32 idx = 0; idx < 3; ++idx)
     {
         PSX_RECT *rect = view_at(idx)->rect;
+        PSX_RECT previous = *rect;
         if (completion)
         {
             if (rect->h >= 161)
@@ -576,6 +578,10 @@ static intptr iEGSDisplayToLetterbox(const LETTERBOX_COMPLETION *completion)
                 } while (h >= 161);
             }
         }
+        if (!completion || previous.y != rect->y || previous.h != rect->h)
+        {
+            hd_letterbox(view_at(idx), &previous, completion ? 2 : 0);
+        }
     }
     if (!completion)
         return 0;
@@ -592,6 +598,7 @@ static intptr iEGSDisplayFromLetterbox(const LETTERBOX_COMPLETION *completion)
     for (uint32 idx = 0; idx < 3; ++idx)
     {
         PSX_RECT *rect = view_at(idx)->rect;
+        PSX_RECT previous = *rect;
         if (completion)
         {
             if (rect->h < 240)
@@ -615,6 +622,10 @@ static intptr iEGSDisplayFromLetterbox(const LETTERBOX_COMPLETION *completion)
                     rect->y = (sint16)(((uint16)rect->y) - 2);
                 } while (h < 240);
             }
+        }
+        if (!completion || previous.y != rect->y || previous.h != rect->h)
+        {
+            hd_letterbox(view_at(idx), &previous, completion ? 2 : 0);
         }
     }
     if (!completion)

@@ -85,6 +85,21 @@ void common_texture_resources_release(void);
 sint32 texture_decode(RESOURCE_SPAN data, TEXTURE_RESOURCE *tex);
 sint32 texture_upload(TEXTURE_RESOURCE *tex);
 
+typedef struct
+{
+    uint16 x, y, w, h;
+} TEXTURE_REGION;
+
+struct ANIMATION_RESOURCE;
+void texture_material_region(uint16 page, uint16 clut, TEXTURE_REGION region);
+void texture_material_terrain(const struct ANIMATION_RESOURCE *source);
+uint16 texture_material_bind(uint16 page, uint16 clut, const uint16 uv[3]);
+const float *texture_material_data(uint32 *cells, uint64 *revision);
+void texture_material_reset(void);
+void texture_material_release(void);
+void texture_material_invalidate(const PSX_RECT *pixels);
+void texture_material_upload(const TEXTURE_RESOURCE *texture, const PSX_RECT *pixels);
+
 sint32 interface_palette_upload(void);
 
 #endif

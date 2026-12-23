@@ -20,6 +20,7 @@ typedef struct
 {
     CVECTOR end_color;
     float offsets[2][2];
+    uint8 additive;
 } HD_LINE_STATE;
 
 typedef struct
@@ -70,6 +71,7 @@ typedef struct
     uint16 clut;
     uint16 page;
     uint16 image_origin, image_size;
+    uint8 image_partition;
     uint8 semi;
     uint8 kind;
     uint8 shaded;
@@ -107,8 +109,18 @@ typedef struct
 
 typedef struct
 {
+    float previous[2], current[2];
+    float presented[2];
+    uint32 tick;
+    uint8 span, ready, presented_ready;
+} HD_LETTERBOX;
+
+typedef struct
+{
     MATRIX screen;
     PSX_RECT area;
+    HD_LETTERBOX letterbox;
+    uint32 letterbox_tick;
     CVECTOR clear;
     CVECTOR background;
     CVECTOR ambient;
@@ -139,6 +151,7 @@ void hd_clock_commit(HD_CLOCK *clock);
 float hd_clock_phase(const HD_CLOCK *clock);
 
 void hd_history_push(HD_HISTORY *history, const MATRIX *matrix, uint64 tick, uint64 epoch);
+void hd_letterbox(struct VIEW *view, const PSX_RECT *previous, uint8 span);
 void hd_camera_history(HD_HISTORY *history, const struct VIEW *view, uint64 tick, uint64 epoch);
 void hd_history_matrix(const HD_HISTORY *history, float phase, MATRIXF *matrix);
 void hd_camera_matrix(const HD_HISTORY *history, const MATRIX *screen, float phase, MATRIXF *matrix);
@@ -150,6 +163,7 @@ void hd_loading(void);
 uint8 hd_begin(uint32 steps);
 void hd_models_begin(void);
 void hd_model(const struct VIEW *view, const struct ANIMATION *anim, const struct ANIMATION_RESOURCE *source, sint32 mode);
+const struct ANIMATION_RESOURCE *hd_model_source(const struct ANIMATION *anim, const struct ANIMATION_RESOURCE *source);
 void hd_model_skip(void);
 uint8 hd_native(void);
 sint32 hd_admit(const struct VIEW *view, const struct ANIMATION *anim, const struct ANIMATION_RESOURCE *source, sint32 limit);

@@ -173,6 +173,7 @@ static void init_upload_image(const PSX_RECT *region, const HOG_ARCHIVE *archive
         DEBUG_OUTPUT(fprintf(stderr, "SF: VLF image exceeds native file buffer\n"));
         abort();
     }
+    texture_material_invalidate(&rect);
     gpu_load_image_span(&rect, archive->data + offset, bytes);
 }
 

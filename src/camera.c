@@ -228,6 +228,231 @@ sint32 camera_collide(const VEC4 *pos, const VEC3 *delta, const VEC3 *look_dir, 
 
 static uint32 camera_event_gate(uint8 *enabled, uint32 mode, const VEC4 *coords, CAMERA_EVENT *event);
 
+typedef struct
+{
+    const VIEW *view;
+    float pos[CAMERA_CHANNEL_COUNT][3];
+    float vel[CAMERA_CHANNEL_COUNT][3];
+    float target[CAMERA_CHANNEL_COUNT][3];
+    uint32 precise;
+    uint8 ready, cut;
+} CAMERA_RENDER;
+
+static CAMERA_RENDER camera_render;
+
+static float camera_render_wrap(float angle)
+{
+    return angle - floorf((angle + 2048.0f) / 4096.0f) * 4096.0f;
+}
+
+static void camera_render_begin(CAMERA *camera, uint8 cut)
+{
+    uint8 seed = !camera_render.ready || camera_render.view != camera->view || cut;
+    camera_render.view = camera->view;
+    camera_render.precise = 0;
+    camera_render.cut = seed;
+    for (uint32 channel = 0; channel < CAMERA_CHANNEL_COUNT; ++channel)
+    {
+        for (uint32 axis = 0; axis < 3; ++axis)
+        {
+            camera_render.target[channel][axis] = (float)camera->channels[channel].value.v[axis];
+            if (seed)
+            {
+                camera_render.pos[channel][axis] = (float)camera->channels[channel].input.pos.v[axis];
+                camera_render.vel[channel][axis] = camera->channels[channel].input.vel.v[axis] / 4096.0f;
+            }
+        }
+    }
+}
+
+static float camera_render_value(uint32 channel, uint32 axis)
+{
+    return camera_render.cut ? (float)game_camera.channels[channel].input.pos.v[axis] : camera_render.pos[channel][axis];
+}
+
+static void camera_render_rotation(MATRIXF *matrix)
+{
+    const float radians = 3.14159265358979323846f / 2048.0f;
+    VECTORF angles = {-camera_render_value(6, 0) * radians, camera_render_value(6, 1) * radians, -camera_render_value(6, 2) * radians};
+    IdentityMatrixf(matrix);
+    RotMatrixYXZf(&angles, matrix);
+    matrix->m[0][1] = -matrix->m[0][1];
+    matrix->m[1][0] = -matrix->m[1][0];
+    matrix->m[1][2] = -matrix->m[1][2];
+    matrix->m[2][1] = -matrix->m[2][1];
+}
+
+static VECTORF camera_render_point(const CAMERA_FRAME_RECORD *frame, const VEC4 *fallback)
+{
+    const MATRIX *matrix = frame->reference.frame ? &frame->reference.frame->world : frame->reference.matrix;
+    if (!matrix)
+    {
+        return (VECTORF){(float)fallback->v[0], (float)fallback->v[1], (float)fallback->v[2]};
+    }
+    float x = matrix->m[0][2] / 4096.0f, z = matrix->m[2][2] / 4096.0f;
+    if (matrix->m[1][2])
+    {
+        float length = sqrtf(x * x + z * z);
+        if (length > 0.000001f)
+        {
+            x /= length;
+            z /= length;
+        }
+    }
+    return (VECTORF){matrix->t[0] + z * frame->offset.v[0] + x * frame->offset.v[2], -(float)matrix->t[1] + frame->offset.v[1], matrix->t[2] - x * frame->offset.v[0] + z * frame->offset.v[2]};
+}
+
+static void camera_render_position(const VEC4 *origin)
+{
+    MATRIXF rotation;
+    camera_render_rotation(&rotation);
+    float yaw = camera_render_value(6, 1) * (3.14159265358979323846f / 2048.0f);
+    float x = sinf(yaw), z = cosf(yaw);
+    if (!camera_render.cut)
+    {
+        float dx = camera_render.pos[2][0] - camera_render.pos[0][0];
+        float dz = camera_render.pos[2][2] - camera_render.pos[0][2];
+        float length = sqrtf(dx * dx + dz * dz);
+        if (length > 0.000001f)
+        {
+            x = dx / length;
+            z = dz / length;
+        }
+    }
+    float side = camera_render_value(1, 0), forward = camera_render_value(1, 2);
+    float motion[3] = {z * side + x * forward, camera_render_value(1, 1), -x * side + z * forward};
+    VECTORF lead = camera_render_point(&game_camera.lead, origin);
+    const float position[3] = {lead.vx, lead.vy, lead.vz};
+    float distance = camera_render_value(5, 0);
+    for (uint32 axis = 0; axis < 3; ++axis)
+    {
+        camera_render.target[0][axis] = position[axis] + motion[axis] - rotation.m[axis][2] * distance;
+    }
+    if (camera_control.mode == 1)
+    {
+        float delta[3], length = 0;
+        for (uint32 axis = 0; axis < 3; ++axis)
+        {
+            delta[axis] = (float)game_camera.channels[0].value.v[axis] - camera_render.target[0][axis];
+            length += delta[axis] * delta[axis];
+        }
+        length = sqrtf(length);
+        float scale = length > 16.0f ? 16.0f / length : 1.0f;
+        for (uint32 axis = 0; axis < 3; ++axis)
+        {
+            camera_render.target[0][axis] += delta[axis] * scale;
+        }
+    }
+    camera_render.precise |= 1u;
+}
+
+static void camera_render_offset(void)
+{
+    MATRIXF rotation;
+    camera_render_rotation(&rotation);
+    for (uint32 axis = 0; axis < 3; ++axis)
+    {
+        camera_render.target[2][axis] = camera_render.target[0][axis] + rotation.m[axis][2] * 704.0f;
+    }
+    camera_render.precise |= 1u << 2;
+}
+
+static void camera_render_collision(const VEC4 *pos)
+{
+    // retain the original collision correction without rounding the orbit first
+    for (uint32 axis = 0; axis < 3; ++axis)
+    {
+        camera_render.target[3][axis] = camera_render.target[0][axis] + (float)pos->v[axis] - (float)game_camera.channels[0].value.v[axis];
+    }
+    camera_render.precise |= 1u << 3;
+}
+
+static float camera_render_speed(float distance, float velocity, float speed, float acceleration, float gain)
+{
+    float target = distance * gain;
+    float change = target - velocity;
+    if (acceleration >= 0.0f)
+    {
+        change = fminf(acceleration, fmaxf(-acceleration, change));
+    }
+    velocity += change;
+    velocity = target >= 0.0f ? fminf(target, fmaxf(0.0f, velocity)) : fmaxf(target, fminf(0.0f, velocity));
+    if (speed >= 0.0f)
+    {
+        velocity = fminf(speed, fmaxf(-speed, velocity));
+    }
+    return velocity;
+}
+
+static void camera_render_step(CAMERA *camera)
+{
+    for (uint32 idx = 0; idx < CAMERA_CHANNEL_COUNT; ++idx)
+    {
+        const CAMERA_CHANNEL *channel = &camera->channels[idx];
+        if (channel->enabled != 1)
+        {
+            continue;
+        }
+        uint32 count = channel->format ? 3 : 1;
+        float target[3];
+        for (uint32 axis = 0; axis < count; ++axis)
+        {
+            target[axis] = camera_render.precise & (1u << idx) ? camera_render.target[idx][axis] : (float)channel->value.v[axis];
+            if (channel->format == 2)
+            {
+                target[axis] = camera_render.pos[idx][axis] + camera_render_wrap(target[axis] - camera_render.pos[idx][axis]);
+            }
+            target[axis] = fminf((float)channel->bounds[0].max.v[axis], fmaxf((float)channel->bounds[0].min.v[axis], target[axis]));
+        }
+        if (camera_render.cut)
+        {
+            for (uint32 axis = 0; axis < count; ++axis)
+            {
+                camera_render.pos[idx][axis] = target[axis];
+                camera_render.vel[idx][axis] = 0.0f;
+            }
+            continue;
+        }
+        uint8 vector = channel->format && channel->integration < 2;
+        if (vector)
+        {
+            float direction[3], length = 0.0f, velocity = 0.0f;
+            for (uint32 axis = 0; axis < 3; ++axis)
+            {
+                direction[axis] = channel->integration == 1 && axis == 1 ? 0.0f : target[axis] - camera_render.pos[idx][axis];
+                length += direction[axis] * direction[axis];
+            }
+            length = sqrtf(length);
+            for (uint32 axis = 0; axis < 3; ++axis)
+            {
+                direction[axis] = length > 0.000001f ? direction[axis] / length : 0.0f;
+                velocity += camera_render.vel[idx][axis] * direction[axis];
+            }
+            velocity = camera_render_speed(length, velocity, channel->rate[0].pos.v[0] / 4096.0f, channel->rate[0].vel.v[0] / 4096.0f, channel->rate[0].acc.v[0] / 4096.0f);
+            for (uint32 axis = 0; axis < 3; ++axis)
+            {
+                if (channel->integration == 1 && axis == 1)
+                {
+                    continue;
+                }
+                camera_render.vel[idx][axis] = velocity * direction[axis];
+                camera_render.pos[idx][axis] += camera_render.vel[idx][axis];
+            }
+        }
+        for (uint32 axis = 0; axis < count; ++axis)
+        {
+            if (vector && !(channel->integration == 1 && axis == 1))
+            {
+                continue;
+            }
+            float velocity = camera_render_speed(target[axis] - camera_render.pos[idx][axis], camera_render.vel[idx][axis], channel->rate[0].pos.v[axis] / 4096.0f, channel->rate[0].vel.v[axis] / 4096.0f, channel->rate[0].acc.v[axis] / 4096.0f);
+            camera_render.vel[idx][axis] = velocity;
+            camera_render.pos[idx][axis] += velocity;
+        }
+    }
+    camera_render.ready = 1;
+}
+
 static VECTORF camera_path_offset(const GAME_OBJECT *actor, const VEC4 *offset, VECTORF point)
 {
     const MATRIX *matrix = &actor->animation->frame->world;
@@ -246,14 +471,28 @@ static VECTORF camera_path_offset(const GAME_OBJECT *actor, const VEC4 *offset, 
 uint8 camera_render_pose(const FRAME *frame, MATRIXF *matrix, VECTORF *velocity)
 {
     const CAMERA *camera = &game_camera;
-    if (!camera->view || camera->view->frame != frame || camera->desc != &game_camera_desc || !camera->channels[0].format || !camera->channels[2].format)
+    const FRAME *source = frame;
+    if (camera->view && sniper_camera.view && sniper_camera.view->frame == frame && sniper_camera.frame.parent.frame == camera->view->frame)
+    {
+        source = camera->view->frame;
+    }
+    if (!camera->view || camera->view->frame != source || camera->desc != &game_camera_desc || !camera->channels[0].format || !camera->channels[2].format)
     {
         return 0;
     }
     float x = (float)camera->channels[2].input.pos.v[0] - (float)camera->channels[0].input.pos.v[0];
     float y = (float)camera->channels[0].input.pos.v[1] - (float)camera->channels[2].input.pos.v[1];
     float z = (float)camera->channels[2].input.pos.v[2] - (float)camera->channels[0].input.pos.v[2];
-    VECTORF eye = {(float)frame->world.t[0], (float)frame->world.t[1], (float)frame->world.t[2]};
+    VECTORF eye = {(float)source->world.t[0], (float)source->world.t[1], (float)source->world.t[2]};
+    if (camera_render.ready && camera_render.view == camera->view && !script_camera_active)
+    {
+        x = camera_render.pos[2][0] - camera_render.pos[0][0];
+        y = camera_render.pos[0][1] - camera_render.pos[2][1];
+        z = camera_render.pos[2][2] - camera_render.pos[0][2];
+        eye.vx = camera_render.pos[3][0] + source->world.t[0] - (float)camera->channels[3].input.pos.v[0];
+        eye.vy = -camera_render.pos[3][1] + source->world.t[1] + (float)camera->channels[3].input.pos.v[1];
+        eye.vz = camera_render.pos[3][2] + source->world.t[2] - (float)camera->channels[3].input.pos.v[2];
+    }
     uint8 path = 0;
     *velocity = (VECTORF){0};
     if (script_camera_active && camera_control.mode == 11)
@@ -263,9 +502,9 @@ uint8 camera_render_pose(const FRAME *frame, MATRIXF *matrix, VECTORF *velocity)
         if (path_render(leader, leader, &point, &motion))
         {
             eye = camera_path_offset(leader, &camera->lead.offset, point);
-            eye.vx += frame->world.t[0] - (float)camera->channels[3].input.pos.v[0];
-            eye.vy += frame->world.t[1] + (float)camera->channels[3].input.pos.v[1];
-            eye.vz += frame->world.t[2] - (float)camera->channels[3].input.pos.v[2];
+            eye.vx += source->world.t[0] - (float)camera->channels[3].input.pos.v[0];
+            eye.vy += source->world.t[1] + (float)camera->channels[3].input.pos.v[1];
+            eye.vz += source->world.t[2] - (float)camera->channels[3].input.pos.v[2];
             *velocity = (VECTORF){motion.vx, -motion.vy, motion.vz};
             path = 1;
             if (watch != leader && path_render(leader, watch, &point, &motion))
@@ -2847,6 +3086,10 @@ static uint32 camera_channel_add_vector(CAMERA_CHANNEL *channel, CAMERA_PROPERTY
 
 sint32 CameraInit(CAMERA *camera, VIEW *view, const VEC4 *pos, const VEC4 *angles, sint32 proj, PSX_RECT *rect, uint8 layer, uint32 reserved, const CAMERA_DESCRIPTOR *desc, const CAMERA_DEFAULTS *defaults, uint8 active, uint8 visible)
 {
+    if (camera == &game_camera)
+    {
+        camera_render = (CAMERA_RENDER){0};
+    }
     FUNCTION_MARKER(0x80018014, "SCUS_942.40");
     static const VEC4 origin = {
         .u = {0, 0, 0, 0}
@@ -3720,6 +3963,10 @@ static sint32 camera_motion_tick(CAMERA *camera)
     camera_update_watch(camera);
     callback = camera->desc->before_update;
     callback(camera);
+    if (camera == &game_camera)
+    {
+        camera_render_step(camera);
+    }
     camera_channels_update(camera);
     callback = camera->desc->after_update;
     callback(camera);
@@ -3899,6 +4146,7 @@ static uint32 game_camera_update(CAMERA *unused)
     uint32 planar[4], vertical[4], spatial[4];
     VEC4 pos;
     FUNCTION_MARKER(0x8001EE00, "SCUS_942.40");
+    camera_render_begin(&game_camera, camera_control.cut);
     if (camera_control.cut == 1)
     {
         hd_reset();
@@ -4130,6 +4378,8 @@ static sint32 camera_update_angles(void)
 {
     FUNCTION_MARKER(0x8001D9A4, "SCUS_942.40");
     VEC4 angles, dir;
+    float render_angles[3] = {0}, render_desired[2] = {0};
+    uint8 render_direction = 0;
     uint32 mask[4];
     VEC4 target, origin, desired, cur;
     VEC3 error;
@@ -4223,6 +4473,12 @@ static sint32 camera_update_angles(void)
     angles.u[1] = ratan2((sint32)dir.u[0], (sint32)dir.u[2]);
     EGSGeometryINT_VectorGetAngleFromXZPlane(&dir.xyz, &pitch);
     angles.u[0] = pitch;
+    VECTORF render_target = camera_render_point(&game_camera.watch, &target);
+    VECTORF render_origin = cut ? camera_render_point(&game_camera.lead, &origin) : (VECTORF){origin.v[0] + camera_render.pos[3][0] - (float)game_camera.channels[3].input.pos.v[0], origin.v[1] + camera_render.pos[3][1] - (float)game_camera.channels[3].input.pos.v[1], origin.v[2] + camera_render.pos[3][2] - (float)game_camera.channels[3].input.pos.v[2]};
+    float dx = render_target.vx - render_origin.vx, dy = render_target.vy - render_origin.vy, dz = render_target.vz - render_origin.vz;
+    render_angles[0] = -atan2f(dy, sqrtf(dx * dx + dz * dz)) * (2048.0f / 3.14159265358979323846f);
+    render_angles[1] = atan2f(dx, dz) * (2048.0f / 3.14159265358979323846f);
+    render_direction = 1;
     camera = &game_camera;
     angles.u[2] = 0;
     vector = camera->channels[6].format;
@@ -4238,6 +4494,11 @@ static sint32 camera_update_angles(void)
     cur.u[1] = camera->channels[6].input.pos.u[1];
     cur.u[2] = camera->channels[6].input.pos.u[2];
     cur.u[3] = camera->channels[6].input.pos.u[3];
+    for (uint32 axis = 0; axis < 2; ++axis)
+    {
+        float current = camera_render_value(6, axis);
+        render_desired[axis] = current + camera_render_wrap((float)desired.v[axis] - current) / 256.0f;
+    }
     for (idx = 0; idx < 3; ++idx)
     {
         step = (sint32)(desired.u[idx] - cur.u[idx]) / 256;
@@ -4312,6 +4573,18 @@ static sint32 camera_update_angles(void)
     }
     else
         angles.u[0] = desired.u[0] + error.u[0] - pitch_upper;
+    for (uint32 axis = 0; axis < 2; ++axis)
+    {
+        float wanted = render_desired[axis];
+        float error = camera_render_wrap(render_angles[axis] - wanted);
+        float lens = camera_render_value(8, 0);
+        float yaw_band = camera_control.mode == 12 ? lens * (7.0f / 50.0f) : yaw_limit ? lens * (3.0f / 8.0f) : 0.0f;
+        float pitch_min = (uint32)camera_control.mode - 11 < 2 ? 0.0f : camera_control.mode == 5 ? -lens * 0.25f : -lens * 0.125f;
+        float pitch_max = (uint32)camera_control.mode - 11 < 2 ? 0.0f : camera_control.mode == 5 ? lens * 0.25f : -lens * (3.0f / 64.0f);
+        float lower = axis ? -yaw_band : pitch_min;
+        float upper = axis ? yaw_band : pitch_max;
+        render_angles[axis] = wanted + error - fminf(upper, fmaxf(lower, error));
+    }
     goto publish;
 configured_angles:
     camera = &game_camera;
@@ -4335,9 +4608,20 @@ heading:
     EGSGeometryINT_VectorGetAngleFromXZPlane(&dir.xyz, &pitch);
     angles.u[0] = pitch;
     angles.u[2] = 0;
+    const MATRIX *heading_matrix = camera_frame_matrix(lead);
+    render_angles[1] = atan2f((float)heading_matrix->m[0][2], (float)heading_matrix->m[2][2]) * (2048.0f / 3.14159265358979323846f);
+    render_angles[0] = camera_render_value(7, 0);
+    render_direction = 1;
 adjust:
     camera_adjust_angles(&angles);
 publish:
+    if (render_direction)
+    {
+        camera_render.target[6][0] = render_angles[0];
+        camera_render.target[6][1] = render_angles[1];
+        camera_render.target[6][2] = (float)angles.v[2];
+        camera_render.precise |= 1u << 6;
+    }
     mask[0] = 1;
     mask[1] = 1;
     mask[2] = 0;
@@ -4488,6 +4772,7 @@ static sint32 camera_offset_position(VEC4 *pos)
         camera->property.axis_enabled[idx] = mask[idx];
     }
     game_camera.property.copy_related = 0;
+    camera_render_offset();
     CameraAccessMoveInfo(&game_camera, 1, 2, 1);
     return 1;
 }
@@ -4631,6 +4916,7 @@ static sint32 camera_update_position(void)
             }
         }
     }
+    camera_render_position(&cur);
     camera = &game_camera;
     mask[0] = mask[1] = mask[2] = 1;
     for (idx = 0; idx < 4; ++idx)
@@ -4756,6 +5042,7 @@ static sint32 camera_update_collision(void)
     camera->property.axis_enabled[2] = 1;
     camera->property.axis_enabled[3] = packed_basis;
     game_camera.property.copy_related = 0;
+    camera_render_collision(&pos);
     CameraAccessMoveInfo(&game_camera, 1, 3, 1);
     return 1;
 }

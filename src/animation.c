@@ -1499,6 +1499,7 @@ ANIMATION_RESOURCE *animation_res_import(ANIMATION_RESOURCE **catalogue, const G
     {
         TERRAIN_LIGHT_TABLE *lights = memory_alloc(sizeof(*lights));
         terrain_light_table_decode(res, lights);
+        texture_material_terrain(res);
     }
     res->next = *catalogue;
     *catalogue = res;
@@ -1955,6 +1956,7 @@ void animation_terrain_decode(ANIMATION_TERRAIN_RESOURCE *terrain)
         }
     }
     terrain_light_table_decode(res, &terrain->lights);
+    texture_material_terrain(res);
 }
 
 void animation_terrain_res_release(void)

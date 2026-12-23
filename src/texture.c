@@ -198,6 +198,9 @@ static sint32 EGSTextureMove(TEXTURE_RESOURCE *tex)
     rect.h = tex->pixels.h;
     slot = tex->move_slot;
     MoveImage(&rect, slot->x, slot->y);
+    PSX_RECT destination = {slot->x, slot->y, rect.w, rect.h};
+    texture_material_invalidate(&destination);
+    texture_material_upload(tex, &destination);
     return 0;
 }
 
@@ -346,6 +349,7 @@ invalid:
 
 void common_texture_resources_release(void)
 {
+    texture_material_release();
     for (uint32 idx = 0; idx < COMMON_TEXTURE_COUNT; ++idx)
     {
         common_textures[idx] = (TEXTURE_RESOURCE){0};
@@ -411,6 +415,7 @@ sint32 texture_upload(TEXTURE_RESOURCE *tex)
         graphics_upload(&rect, tex->palette_data);
     }
     tex->uploaded = 1;
+    texture_material_upload(tex, &tex->pixels);
     return 0;
 }
 
@@ -535,4 +540,345 @@ sint32 interface_palette_upload(void)
 {
     RESOURCE_SPAN pixels = {(const uint8 *)interface_palette.colours, sizeof(interface_palette.colours)};
     return graphics_upload(&interface_palette.rectangle, pixels);
+}
+
+/* native image metadata; no source names, level IDs or geometry fingerprints */
+typedef struct TEXTURE_MATERIAL
+{
+    struct TEXTURE_MATERIAL *next;
+    uint16 page, clut;
+    TEXTURE_REGION *regions;
+    uint32 count, capacity;
+} TEXTURE_MATERIAL;
+
+typedef struct
+{
+    TEXTURE_MATERIAL *material;
+    TEXTURE_REGION query;
+} TEXTURE_BINDING;
+
+typedef struct
+{
+    PSX_RECT pixels, palette;
+    uint32 mode;
+    uint8 valid;
+} TEXTURE_IMAGE;
+
+static TEXTURE_MATERIAL *texture_materials;
+static TEXTURE_BINDING *texture_bindings;
+static TEXTURE_IMAGE *texture_images;
+static float *texture_cells;
+static uint32 texture_binding_count, texture_binding_capacity;
+static uint32 texture_image_count, texture_image_capacity;
+static uint32 texture_cell_count, texture_cell_capacity;
+static uint64 texture_revision = 1, texture_packed_revision;
+
+static void *texture_reserve(void *data, uint32 *capacity, uint32 count, size_t stride)
+{
+    if (count <= *capacity)
+    {
+        return data;
+    }
+    uint32 next = *capacity && *capacity <= 0x7FFFFFFFu ? *capacity * 2 : 16;
+    if (next < count)
+    {
+        next = count;
+    }
+    if ((uint64)next * stride > (size_t)-1)
+    {
+        abort();
+    }
+    void *result = realloc(data, (size_t)next * stride);
+    if (!result)
+    {
+        abort();
+    }
+    *capacity = next;
+    return result;
+}
+
+static TEXTURE_MATERIAL *texture_material(uint16 page, uint16 clut)
+{
+    page &= (uint16)~0x60u;
+    for (TEXTURE_MATERIAL *material = texture_materials; material; material = material->next)
+    {
+        if (material->page == page && material->clut == clut)
+        {
+            return material;
+        }
+    }
+    TEXTURE_MATERIAL *material = calloc(1, sizeof(*material));
+    if (!material)
+    {
+        abort();
+    }
+    material->page = page;
+    material->clut = clut;
+    material->next = texture_materials;
+    texture_materials = material;
+    return material;
+}
+
+void texture_material_region(uint16 page, uint16 clut, TEXTURE_REGION region)
+{
+    if (!region.w || !region.h || region.x + region.w > 256 || region.y + region.h > 256)
+    {
+        return;
+    }
+    TEXTURE_MATERIAL *material = texture_material(page, clut);
+    for (uint32 idx = 0; idx < material->count; ++idx)
+    {
+        if (!memcmp(&material->regions[idx], &region, sizeof(region)))
+        {
+            return;
+        }
+    }
+    material->regions = texture_reserve(material->regions, &material->capacity, material->count + 1, sizeof(*material->regions));
+    material->regions[material->count++] = region;
+    ++texture_revision;
+}
+
+void texture_material_terrain(const ANIMATION_RESOURCE *source)
+{
+    if (!source || source->kind != ANIMATION_RESOURCE_EMD)
+    {
+        return;
+    }
+    uint32 bytes = animation_res_file_size(source);
+    for (uint32 sector = 0; sector < source->sector_count; ++sector)
+    {
+        uint32 offset = source->sectors[sector].file_offset;
+        EMD_GEOMETRY_FILE geometry;
+        animation_res_file_read(source, offset, &geometry, sizeof(geometry));
+        uint64 end = (uint64)offset + sizeof(geometry) + (uint64)(uint16)geometry.polygon_count * sizeof(EMD_PRIMITIVE_FILE);
+        if (geometry.polygon_count < 0 || end > bytes)
+        {
+            abort();
+        }
+        for (sint32 face = 0; face < geometry.polygon_count; ++face)
+        {
+            EMD_PRIMITIVE_FILE primitive;
+            animation_res_file_read(source, offset + sizeof(geometry) + (uint32)face * sizeof(primitive), &primitive, sizeof(primitive));
+            if (!(primitive.uv0_flags & 0x80000000u) || !(primitive.uv0_flags & 0x7FFF0000u))
+            {
+                continue;
+            }
+            TEXTURE_REGION region = {(uint8)primitive.uv0_flags, (uint8)(primitive.uv0_flags >> 8), primitive.uv2_indices & 0x800 ? 16 : 32, primitive.uv2_indices & 0x100 ? 32 : 64};
+            texture_material_region((uint16)(primitive.uv1_index >> 16 & 255), (uint16)(primitive.uv0_flags >> 16 & 0x7C0 | 0x7830), region);
+        }
+    }
+}
+
+uint16 texture_material_bind(uint16 page, uint16 clut, const uint16 uv[3])
+{
+    TEXTURE_REGION query = {255, 255, 0, 0};
+    uint32 right = 0, bottom = 0;
+    for (uint32 corner = 0; corner < 3; ++corner)
+    {
+        uint32 u = uv[corner] & 255, v = uv[corner] >> 8;
+        if (u < query.x)
+        {
+            query.x = (uint16)u;
+        }
+        if (v < query.y)
+        {
+            query.y = (uint16)v;
+        }
+        if (u > right)
+        {
+            right = u;
+        }
+        if (v > bottom)
+        {
+            bottom = v;
+        }
+    }
+    query.w = (uint16)(right - query.x + 1);
+    query.h = (uint16)(bottom - query.y + 1);
+    TEXTURE_MATERIAL *material = texture_material(page, clut);
+    for (uint32 idx = 0; idx < texture_binding_count; ++idx)
+    {
+        if (texture_bindings[idx].material == material && !memcmp(&texture_bindings[idx].query, &query, sizeof(query)))
+        {
+            return (uint16)(idx + 1);
+        }
+    }
+    if (texture_binding_count == 65535)
+    {
+        return 0;
+    }
+    texture_bindings = texture_reserve(texture_bindings, &texture_binding_capacity, texture_binding_count + 1, sizeof(*texture_bindings));
+    texture_bindings[texture_binding_count++] = (TEXTURE_BINDING){material, query};
+    ++texture_revision;
+    return (uint16)texture_binding_count;
+}
+
+static uint8 texture_rect_overlap(const PSX_RECT *a, const PSX_RECT *b)
+{
+    return a->w > 0 && a->h > 0 && b->w > 0 && b->h > 0 && a->x < b->x + b->w && b->x < a->x + a->w && a->y < b->y + b->h && b->y < a->y + a->h;
+}
+
+void texture_material_invalidate(const PSX_RECT *pixels)
+{
+    for (uint32 idx = 0; idx < texture_image_count; ++idx)
+    {
+        TEXTURE_IMAGE *image = &texture_images[idx];
+        if (image->valid && texture_rect_overlap(&image->pixels, pixels))
+        {
+            image->valid = 0;
+            ++texture_revision;
+        }
+    }
+}
+
+void texture_material_upload(const TEXTURE_RESOURCE *texture, const PSX_RECT *pixels)
+{
+    if (!texture || !pixels || pixels->w <= 0 || pixels->h <= 0 || (texture->mode & 3) == 3)
+    {
+        return;
+    }
+    uint32 idx = 0;
+    for (; idx < texture_image_count; ++idx)
+    {
+        if (!texture_images[idx].valid)
+        {
+            break;
+        }
+    }
+    if (idx == texture_image_count)
+    {
+        texture_images = texture_reserve(texture_images, &texture_image_capacity, texture_image_count + 1, sizeof(*texture_images));
+        ++texture_image_count;
+    }
+    texture_images[idx] = (TEXTURE_IMAGE){*pixels, texture->palette, texture->mode, 1};
+    ++texture_revision;
+}
+
+static uint8 texture_image_region(const TEXTURE_IMAGE *image, const TEXTURE_MATERIAL *material, TEXTURE_REGION *region)
+{
+    uint32 depth = material->page >> 7 & 3;
+    if (!image->valid || depth != (image->mode & 3) || depth == 3)
+    {
+        return 0;
+    }
+    if (depth < 2)
+    {
+        sint32 x = (material->clut & 63) * 16, y = material->clut >> 6;
+        if (!(image->mode & 8) || x < image->palette.x || x + (depth ? 256 : 16) > image->palette.x + image->palette.w || y < image->palette.y || y >= image->palette.y + image->palette.h)
+        {
+            return 0;
+        }
+    }
+    sint32 scale = depth == 0 ? 4 : depth == 1 ? 2 : 1;
+    sint32 x = (image->pixels.x - (material->page & 15) * 64) * scale;
+    sint32 y = image->pixels.y - ((material->page & 16) ? 256 : 0);
+    sint32 right = x + image->pixels.w * scale, bottom = y + image->pixels.h;
+    if (x < 0)
+    {
+        x = 0;
+    }
+    if (y < 0)
+    {
+        y = 0;
+    }
+    if (right > 256)
+    {
+        right = 256;
+    }
+    if (bottom > 256)
+    {
+        bottom = 256;
+    }
+    if (right <= x || bottom <= y)
+    {
+        return 0;
+    }
+    *region = (TEXTURE_REGION){(uint16)x, (uint16)y, (uint16)(right - x), (uint16)(bottom - y)};
+    return 1;
+}
+
+static void texture_binding_region(const TEXTURE_BINDING *binding, TEXTURE_REGION region, uint32 first)
+{
+    const TEXTURE_REGION *query = &binding->query;
+    if (region.x >= query->x + query->w || query->x >= region.x + region.w || region.y >= query->y + query->h || query->y >= region.y + region.h)
+    {
+        return;
+    }
+    for (uint32 idx = first; idx < texture_cell_count; ++idx)
+    {
+        const float *cell = texture_cells + idx * 4;
+        if (cell[0] == region.x && cell[1] == region.y && cell[2] == region.w && cell[3] == region.h)
+        {
+            return;
+        }
+    }
+    if (texture_cell_count == 0xFFFFFFu)
+    {
+        abort();
+    }
+    texture_cells = texture_reserve(texture_cells, &texture_cell_capacity, texture_cell_count + 1, 4 * sizeof(*texture_cells));
+    float *cell = texture_cells + texture_cell_count++ * 4;
+    cell[0] = region.x;
+    cell[1] = region.y;
+    cell[2] = region.w;
+    cell[3] = region.h;
+}
+
+const float *texture_material_data(uint32 *cells, uint64 *revision)
+{
+    if (texture_packed_revision != texture_revision)
+    {
+        texture_cell_count = texture_binding_count ? texture_binding_count : 1;
+        texture_cells = texture_reserve(texture_cells, &texture_cell_capacity, texture_cell_count, 4 * sizeof(*texture_cells));
+        memset(texture_cells, 0, (size_t)texture_cell_count * 4 * sizeof(*texture_cells));
+        for (uint32 idx = 0; idx < texture_binding_count; ++idx)
+        {
+            const TEXTURE_BINDING *binding = &texture_bindings[idx];
+            uint32 first = texture_cell_count;
+            for (uint32 region = 0; region < binding->material->count; ++region)
+            {
+                texture_binding_region(binding, binding->material->regions[region], first);
+            }
+            for (uint32 image = 0; image < texture_image_count; ++image)
+            {
+                TEXTURE_REGION region;
+                if (texture_image_region(&texture_images[image], binding->material, &region))
+                {
+                    texture_binding_region(binding, region, first);
+                }
+            }
+            texture_cells[idx * 4] = (float)first;
+            texture_cells[idx * 4 + 1] = (float)(texture_cell_count - first);
+        }
+        texture_packed_revision = texture_revision;
+    }
+    *cells = texture_cell_count;
+    *revision = texture_packed_revision;
+    return texture_cells;
+}
+
+void texture_material_reset(void)
+{
+    while (texture_materials)
+    {
+        TEXTURE_MATERIAL *next = texture_materials->next;
+        free(texture_materials->regions);
+        free(texture_materials);
+        texture_materials = next;
+    }
+    free(texture_bindings);
+    texture_bindings = NULL;
+    texture_binding_count = texture_binding_capacity = 0;
+    free(texture_cells);
+    texture_cells = NULL;
+    texture_cell_count = texture_cell_capacity = 0;
+    ++texture_revision;
+}
+
+void texture_material_release(void)
+{
+    texture_material_reset();
+    free(texture_images);
+    texture_images = NULL;
+    texture_image_count = texture_image_capacity = 0;
 }

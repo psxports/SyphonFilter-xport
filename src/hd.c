@@ -1,4 +1,6 @@
 #include "hd.h"
+#include "texture.h"
+#include "game.h"
 #include "debug.h"
 #include "graphics.h"
 #include "hmd.h"
@@ -336,6 +338,38 @@ void hd_reset(void)
     ++snapshot_epoch;
 }
 
+static float hd_letterbox_sample(const HD_LETTERBOX *box, uint32 tick, float phase, uint32 edge)
+{
+    uint32 age = tick - box->tick;
+    float alpha = box->span ? fminf(1.0f, (age + fminf(1.0f, fmaxf(0.0f, phase))) / box->span) : 1.0f;
+    return box->previous[edge] + (box->current[edge] - box->previous[edge]) * alpha;
+}
+
+void hd_letterbox(VIEW *view, const PSX_RECT *previous, uint8 span)
+{
+    HD_LETTERBOX *box = &view->letterbox;
+    float base = view->rect->y >= (sint16)display_configuration.height ? (float)display_configuration.height : 0.0f;
+    const float from[2] = {previous->y - base, previous->y + previous->h - base};
+    const float to[2] = {view->rect->y - base, view->rect->y + view->rect->h - base};
+    for (uint32 edge = 0; edge < 2; ++edge)
+    {
+        float value = box->ready ? hd_letterbox_sample(box, scene_update_clock, 0, edge) : from[edge];
+        if (span && box->presented_ready && (to[edge] - from[edge]) * (box->current[edge] - box->previous[edge]) < 0.0f)
+        {
+            value = box->presented[edge];
+        }
+        box->previous[edge] = span ? value : to[edge];
+        box->current[edge] = to[edge];
+    }
+    box->tick = scene_update_clock;
+    box->span = span;
+    box->ready = 1;
+    if (!span)
+    {
+        box->presented_ready = 0;
+    }
+}
+
 void hd_frame_reset(FRAME *frame)
 {
     if (frame)
@@ -404,9 +438,12 @@ void hd_capture(uint32 generation)
         render->center[1] = (float)gs_projection_center()[1];
         render->screen = view->sdk_view.view;
         render->area = *view->rect;
+        render->letterbox = view->letterbox;
+        render->letterbox_tick = scene_update_clock;
         if (movie_snapshot.canvas.w > 0 && view == view_at(1) && (view->flags & 4))
         {
             render->area = movie_snapshot.canvas;
+            render->letterbox.ready = 0;
         }
         if (render->area.y >= (sint16)display_configuration.height)
         {
@@ -594,6 +631,10 @@ sint32 hd_emd_triangle(const ANIMATION_RESOURCE *res, uint32 sector, uint32 idx,
     }
     const EMD_PRIMITIVE_FILE *face = (const EMD_PRIMITIVE_FILE *)animation_res_file_span(res, geometry.file_offset + sizeof(EMD_GEOMETRY_FILE) + idx * sizeof(*face), sizeof(*face), 4).data;
     uint32 quad = face->uv0_flags >> 31;
+    if (!face->uv0_flags || (quad && !(face->uv0_flags & 0x7FFF0000)))
+    {
+        return 0;
+    }
     if (half && !quad)
     {
         return 0;
@@ -656,8 +697,10 @@ typedef struct HD_CACHE HD_CACHE;
 typedef struct HD_MESH
 {
     VID_GEOMETRY *mesh;
-    VID_INDEX *indices;
+    VID_INDEX *indices, *ordered;
     uint32 index_capacity, index_count, committed_count;
+    uint32 ordered_capacity, ordered_count, ordered_committed;
+    uint8 ordered_changed;
     uint8 indices_changed;
 } HD_MESH;
 
@@ -781,6 +824,7 @@ static void hd_world_release(void)
     }
     vid_mesh_free(world_mesh.mesh);
     vid_index_free(world_mesh.indices);
+    vid_index_free(world_mesh.ordered);
     world_mesh = (HD_MESH){0};
     world_count = world_vertices = world_capacity = world_uploaded = 0;
     memset(hd_world_stats, 0, sizeof(hd_world_stats));
@@ -881,6 +925,7 @@ typedef struct
     PSX_RECT area;
     sint8 anchor;
     uint8 rectangle;
+    PSX_RECT image;
 } HD_UI;
 
 typedef struct
@@ -2059,7 +2104,8 @@ void hd_effect_packet(const VIEW *view, const void *visual, const uint32 *tag)
     }
     if (effect->history.kind == 3)
     {
-        effect->semi = (particle->visual.primitive.packet.line_f.rgbc.code & 2) != 0;
+        effect->semi = effect->history.line.additive || (particle->visual.primitive.packet.line_f.rgbc.code & 2) != 0;
+        effect->page = effect->history.line.additive ? 0x20 : 0;
         return;
     }
     if (effect->history.kind == 2)
@@ -2225,6 +2271,7 @@ static void hd_geometry_begin(void)
             hd_world_forget(cache);
             vid_mesh_free(cache->gpu.mesh);
             vid_index_free(cache->gpu.indices);
+            vid_index_free(cache->gpu.ordered);
             free(cache->triangles);
             free(cache);
         }
@@ -2417,6 +2464,11 @@ static uint8 hd_frustum(const VIEW *view, HD_FRUSTUM *frustum)
     {
         area.y -= (sint16)display_configuration.height;
     }
+    if (view->letterbox.ready)
+    {
+        area.y = 0;
+        area.h = (sint16)display_configuration.height;
+    }
     sint32 left = (sint32)((sint64)area.x * hd_width / display_configuration.width);
     sint32 top = (sint32)((sint64)area.y * hd_height / display_configuration.height);
     sint32 width = (sint32)((sint64)(area.x + area.w) * hd_width / display_configuration.width) - left;
@@ -2455,6 +2507,7 @@ sint32 hd_admit(const VIEW *view, const ANIMATION *anim, const ANIMATION_RESOURC
     {
         return 0;
     }
+    source = hd_model_source(anim, source);
     MATRIXF world, transform;
     hd_frame_matrix(anim->frame, &world);
     CompMatrixf(&frustum.camera, &world, &transform);
@@ -2563,21 +2616,15 @@ static HD_MODELS *hd_models_for_view(const VIEW *view)
     return NULL;
 }
 
-static const ANIMATION_RESOURCE *hd_detail_source(const VIEW *view, const ANIMATION *anim, const ANIMATION_RESOURCE *source)
+const ANIMATION_RESOURCE *hd_model_source(const ANIMATION *anim, const ANIMATION_RESOURCE *source)
 {
     const ANIMATION_MASTER *master = anim->master;
-    if (!hd_native() || (view->flags & 16) || !master || source != master->far_res || !master->res || source == master->res || (anim->flags[2] & 4) || source->kind != ANIMATION_RESOURCE_HMD || master->res->kind != ANIMATION_RESOURCE_HMD || source->part_count <= 0 || source->part_count != master->res->part_count)
+    if (!hd_native() || !master || !master->res || source != master->far_res || (anim->flags[2] & 4))
     {
         return source;
     }
-    uint32 small, normal;
-    if (!source->src.data || source->src.size < sizeof(small) || !master->res->src.data || master->res->src.size < sizeof(normal))
-    {
-        abort();
-    }
-    memcpy(&small, source->src.data, sizeof(small));
-    memcpy(&normal, master->res->src.data, sizeof(normal));
-    return (small & 1) && !(normal & 1) ? master->res : source;
+    // explicit alternate states are retained; automatic small models use the primary mesh
+    return master->res;
 }
 
 uint64 hd_detail_models;
@@ -2617,7 +2664,7 @@ void hd_model(const VIEW *view, const ANIMATION *anim, const ANIMATION_RESOURCE 
         abort();
     }
     const ANIMATION_RESOURCE *device_source = source;
-    source = hd_detail_source(view, anim, source);
+    source = hd_model_source(anim, source);
     hd_detail_models += source != device_source;
     HD_MODELS *models = hd_models_acquire(view);
     sint32 pass = source->kind == ANIMATION_RESOURCE_HMD ? mode >> 16 & 0x8010 : source->kind == ANIMATION_RESOURCE_GMD ? mode & 32 : 0;
@@ -2812,6 +2859,7 @@ typedef struct
     float uniforms[20];
     uint8 screen;
     struct HD_MESH *geometry;
+    uint32 merge;
 } HD_BATCH;
 
 enum
@@ -2835,7 +2883,11 @@ uint32 hd_shadow_caster_count, hd_shadow_layer_count;
 
 static VID_SHADER *preview_shader;
 static VID_TEXTURE *preview_vram;
-static VID_MATERIAL *preview_materials[30];
+static VID_TEXTURE *atlas_texture;
+static uint64 atlas_revision;
+static uint32 atlas_height;
+static VID_MATERIAL *preview_materials[36];
+static VID_SHADER *effect_shader, *effect_model_shader;
 static VID_SHADER *ui_shader;
 static VID_GEOMETRY *preview_mesh;
 static VID_TARGET *preview_target;
@@ -2857,7 +2909,18 @@ static uint32 preview_batch_count, preview_batch_capacity, preview_batch_start;
 static const HD_MODEL *preview_prepared;
 static VID_SHADER *model_shader;
 static VID_TEXTURE *model_parameters;
-static VID_MATERIAL *model_materials[7];
+static VID_MATERIAL *model_materials[13];
+
+typedef struct
+{
+    const HD_ORDER *order;
+    float depth;
+    uint32 serial;
+} HD_BLEND_ORDER;
+
+static HD_BLEND_ORDER *blend_order;
+static uint32 blend_capacity;
+
 static float *model_values;
 static uint32 model_value_count, model_value_capacity, model_texture_rows;
 static uint32 *model_bases;
@@ -2867,6 +2930,7 @@ uint32 hd_preview_pixels[9];
 uint32 hd_preview_vertices;
 uint32 hd_preview_draws;
 uint64 hd_preview_shader_draws;
+static uint64 shader_draw_total;
 uint32 hd_preview_kind_counts[3];
 uint32 hd_preview_ordered_faces;
 uint64 hd_preview_semi_faces;
@@ -2880,18 +2944,22 @@ uint32 hd_model_probe_checked, hd_model_probe_failures, hd_model_probe_pixels[8]
 
 static const char ui_vertex[] = "uniform vec4 uDraw[5];"
                                 "layout(location=0)in vec4 aPos;layout(location=1)in vec2 aUV;layout(location=2)in vec4 aColor;"
-                                "layout(location=4)in float aAlpha;layout(location=5)in uvec4 aTex;"
-                                "out vec2 vUV;out vec4 vColor;out float vDepth;out vec2 vFog;flat out uvec4 vTex;out vec2 vSource;"
-                                "void main(){gl_Position=aPos;gl_Position.x=aPos.x*uDraw[4].x+uDraw[4].y;vUV=aUV;vColor=vec4(aColor.rgb/128.0,aAlpha);vTex=aTex;vDepth=0.0;vFog=vec2(0.0);"
+                                "layout(location=4)in float aAlpha;layout(location=5)in uvec4 aTex;layout(location=6)in uvec2 aRect;"
+                                "out vec2 vUV;out vec4 vColor;out float vDepth;out vec2 vFog;flat out uvec4 vTex;flat out uvec2 vRect;out vec2 vSource;"
+                                "void main(){gl_Position=aPos;gl_Position.x=aPos.x*uDraw[4].x+uDraw[4].y;vUV=aUV;vColor=vec4(aColor.rgb/128.0,aAlpha);vTex=aTex;vRect=aRect;vDepth=0.0;vFog=vec2(0.0);"
                                 "vSource=uDraw[3].xy+vec2((aPos.x+1.0)*0.5,(1.0-aPos.y)*0.5)*uDraw[3].zw;}";
 
 static const char ui_fragment[] = "uniform vec4 uDraw[5];"
-                                  "flat in uvec4 vTex;in vec2 vSource;"
+                                  "flat in uvec4 vTex;flat in uvec2 vRect;in vec2 vSource;"
                                   "uint vidPsxWord(ivec2 p){uvec4 c=uvec4(floor(texelFetch(uTex,p,0)*vec4(31.0,31.0,31.0,1.0)+0.5));"
-                                  "return c.r|(c.g<<5)|(c.b<<10)|(c.a<<15);}" VID_PSX_SAMPLING_GLSL "void main(){if(any(lessThan(vSource,uDraw[0].xy))||any(greaterThanEqual(vSource,uDraw[0].zw)))discard;"
+                                  "return c.r|(c.g<<5)|(c.b<<10)|(c.a<<15);}"
+                                  "\n#define VID_PSX_DECODE hdUiDecode\nuint hdUiDecode(uint page,uint clut,ivec2 p);\n" VID_PSX_SAMPLING_GLSL "uint hdUiDecode(uint page,uint clut,ivec2 p){return (uint(uDraw[2].x)&64u)!=0u?vidPsxWord(p&ivec2(1023,511)):vidPsxDecode(page,clut,p);}"
+                                  "void main(){if(any(lessThan(vSource,uDraw[0].xy))||any(greaterThanEqual(vSource,uDraw[0].zw)))discard;"
                                   "uint flags=uint(uDraw[2].x);vec3 rgb=vColor.rgb*(128.0/255.0);float alpha=vColor.a;"
+                                  "if((flags&64u)!=0u){ivec4 region=ivec4(ivec2(uDraw[2].zw),ivec2(uDraw[4].zw-uDraw[2].zw)+ivec2(1));uint word;"
+                                  "vec4 c=vidPsxSample(vUV-vec2(region.xy),vTex.x,vTex.y,region,0u,0u,true,true,word);outColor=vec4(c.rgb,vColor.a);return;}"
                                   "if((flags&4u)!=0u){ivec2 p=ivec2(floor(vUV));ivec2 mask=ivec2(uDraw[1].xy);"
-                                  "if((flags&32u)!=0u)p=clamp(p,ivec2(uDraw[2].zw),ivec2(uDraw[4].zw));p=(p&~mask)|(ivec2(uDraw[1].zw)&mask);uint word=vidPsxDecode(vTex.x,vTex.y,p);"
+                                  "if((flags&32u)!=0u){ivec2 lo=(flags&128u)!=0u?ivec2(int(vRect.x&255u),int(vRect.x>>8)):ivec2(uDraw[2].zw);ivec2 hi=(flags&128u)!=0u?ivec2(int(vRect.y&255u),int(vRect.y>>8)):ivec2(uDraw[4].zw);p=clamp(p,lo,hi);}p=(p&~mask)|(ivec2(uDraw[1].zw)&mask);uint word=vidPsxDecode(vTex.x,vTex.y,p);"
                                   "uint mode=uint(uDraw[2].y);vec4 c=vidPsxColor(word,mode>=3u?0u:mode,false);if(c.a==0.0)discard;"
                                   "rgb=(flags&1u)!=0u?c.rgb:c.rgb*vColor.rgb;if(mode==3u&&(word&32768u)!=0u)alpha*=0.5;if(mode==4u){rgb=clamp(rgb,0.0,1.0);if((word&32768u)!=0u){if(((vTex.x>>5)&3u)==3u)rgb*=0.25;alpha=0.0;}}}outColor=vec4(clamp(rgb,0.0,1.0),alpha);}";
 
@@ -2911,10 +2979,27 @@ static const char preview_vertex[] = "uniform vec4 uDraw[12];layout(location=0) 
     "vec3 hdShadowColor(vec3 color,vec3 light,float visibility){" \
     "return clamp(color*light,0.0,1.0)*mix(uDraw[10].rgb,vec3(1.0),visibility);}"
 
+#define HD_ATLAS_FRAGMENT \
+    "uniform highp sampler2D uAux2;ivec4 hdAtlasRegion(vec2 uv,uvec2 list){ivec2 pixel=ivec2(floor(uv));ivec2 lo=ivec2(0),hi=ivec2(255);bool found=false;" \
+    "if(list.x==0u)return ivec4(pixel,ivec2(1));int key=int(list.x)-1;uvec2 span=uvec2(texelFetch(uAux2,ivec2(key%128,key/128),0).xy);" \
+    "for(uint i=0u;i<span.y;++i){int index=int(span.x+i);ivec4 r=ivec4(texelFetch(uAux2,ivec2(index%128,index/128),0));" \
+    "if(all(greaterThanEqual(pixel,r.xy))&&all(lessThan(pixel,r.xy+r.zw))){lo=max(lo,r.xy);hi=min(hi,r.xy+r.zw-ivec2(1));found=true;}}" \
+    "return found?ivec4(lo,hi-lo+ivec2(1)):ivec4(pixel,ivec2(1));}"
+
 static const char preview_fragment[] = "flat in uvec4 vTex;flat in uvec2 vRect;\n"
                                        "uint vidPsxWord(ivec2 p){uvec4 c=uvec4(floor(texelFetch(uTex,p,0)*vec4(31.0,31.0,31.0,1.0)+0.5));"
-                                       "return c.r|(c.g<<5)|(c.b<<10)|(c.a<<15);}\n" VID_PSX_SAMPLING_GLSL HD_SHADOW_FRAGMENT "void main(){float visibility=hdShadowVisibility();if((vTex.w&1u)!=0u){outColor=vec4(hdShadowColor(vec3(1.0),vColor.rgb*(128.0/255.0),visibility),vColor.a);return;}uint word;bool filtered=(vTex.w&2u)!=0u;ivec4 region=filtered?ivec4(int(vRect.x&255u),int(vRect.x>>8),int(vRect.y&255u)+1,int(vRect.y>>8)+1):ivec4(0,0,256,256);vec4 c=vidPsxSample(vUV-vec2(region.xy),vTex.x,vTex.y,region,filtered?0u:3u,vTex.z,filtered,false,word);"
+                                       "return c.r|(c.g<<5)|(c.b<<10)|(c.a<<15);}\n" VID_PSX_SAMPLING_GLSL HD_SHADOW_FRAGMENT HD_ATLAS_FRAGMENT "void main(){float visibility=hdShadowVisibility();if((vTex.w&1u)!=0u){outColor=vec4(hdShadowColor(vec3(1.0),vColor.rgb*(128.0/255.0),visibility),vColor.a);return;}uint word;bool filtered=(vTex.w&2u)!=0u;ivec4 region=filtered?ivec4(int(vRect.x&255u),int(vRect.x>>8),int(vRect.y&255u)+1,int(vRect.y>>8)+1):ivec4(0,0,256,256);if((vTex.w&8u)!=0u)region=hdAtlasRegion(vUV,vRect);vec4 c=vidPsxSample(vUV-vec2(region.xy),vTex.x,vTex.y,region,filtered?0u:3u,vTex.z,filtered,false,word);"
                                        "if(c.a==0.0)discard;if(filtered&&vTex.z==2u&&((vTex.x>>5)&3u)!=0u)c.rgb=vidPsxFilterAdditive(vUV-vec2(region.xy),vTex.x,vTex.y,region,0u,vTex.z);outColor=vec4(hdShadowColor(c.rgb,vColor.rgb,visibility),vColor.a);}\n";
+
+static const char effect_fragment[] = "flat in uvec4 vTex;flat in uvec2 vRect;"
+                                      "uint vidPsxWord(ivec2 p){uvec4 c=uvec4(floor(texelFetch(uTex,p,0)*vec4(31.0,31.0,31.0,1.0)+0.5));return c.r|(c.g<<5)|(c.b<<10)|(c.a<<15);}" VID_PSX_SAMPLING_GLSL HD_ATLAS_FRAGMENT "void main(){if((vTex.w&1u)!=0u){outColor=vec4(vColor.rgb*(128.0/255.0),vColor.a);return;}"
+                                      "bool filtered=(vTex.w&2u)!=0u;ivec4 region=filtered?ivec4(int(vRect.x&255u),int(vRect.x>>8),int(vRect.y&255u)+1,int(vRect.y>>8)+1):ivec4(0,0,256,256);if((vTex.w&8u)!=0u)region=hdAtlasRegion(vUV,vRect);"
+                                      "vec2 uv=vUV-vec2(region.xy);uint repeatAxes=filtered?0u:3u;vec4 c;"
+                                      "if(filtered){vec2 p=uv-0.5;ivec2 b=ivec2(floor(p));vec2 f=fract(p);"
+                                      "c=mix(mix(vidPsxTap(b,vTex.x,vTex.y,region,repeatAxes,vTex.z,false),vidPsxTap(b+ivec2(1,0),vTex.x,vTex.y,region,repeatAxes,vTex.z,false),f.x),"
+                                      "mix(vidPsxTap(b+ivec2(0,1),vTex.x,vTex.y,region,repeatAxes,vTex.z,false),vidPsxTap(b+ivec2(1,1),vTex.x,vTex.y,region,repeatAxes,vTex.z,false),f.x),f.y);"
+                                      "}else{c=vidPsxTap(ivec2(floor(uv)),vTex.x,vTex.y,region,repeatAxes,vTex.z,false);}"
+                                      "vec3 color=c.a>0.0?c.rgb/c.a:vec3(0.0);outColor=vec4(clamp(color*vColor.rgb,0.0,1.0),c.a*vColor.a);}";
 
 // source bones and normals stay compact; render-only parameters change per presentation
 static const char model_vertex[] = "uniform vec4 uDraw[12];uniform highp sampler2D uAux0;"
@@ -2941,7 +3026,7 @@ static const char model_vertex[] = "uniform vec4 uDraw[12];uniform highp sampler
                                    "if(!gmd&&shaded){for(int i=0;i<10;++i){if(i>=int(uDraw[2].y))break;uvec2 damage=uvec2(parameter(int(uDraw[2].z)+i).xy);if(all(equal(damage,aSource)))color.yz=vec2(0.0);}}}"
                                    "uint page=aTex.x;if(unlit)page=(page&~96u)|32u;uint blend=(page>>5)&3u;"
                                    "float alpha=int(uDraw[2].x)!=2?1.0:blend==0u?0.5:blend==3u?0.25:1.0;"
-                                   "vColor=vec4(floor(clamp(color,0.0,255.0))/128.0,alpha);vUV=aUV*0.5;vTex=uvec4(page,aTex.y,uint(uDraw[2].x),aExtra.w!=0.0?2u:0u);vRect=uvec2(aExtra.yz);vDepth=0.0;vFog=vec2(0.0);vShadowPoint=point;if(uDraw[2].w!=0.0)vTex.w|=4u;} ";
+                                   "vColor=vec4(floor(clamp(color,0.0,255.0))/128.0,alpha);vUV=aUV*0.5;vTex=uvec4(page,aTex.y,uint(uDraw[2].x),(aExtra.w!=0.0?2u:0u)|(uint(aExtra.w)>1u?8u:0u));vRect=uvec2(aExtra.yz);vDepth=0.0;vFog=vec2(0.0);vShadowPoint=point;if(uDraw[2].w!=0.0)vTex.w|=4u;} ";
 
 static const char shadow_vertex[] = "layout(location=0)in vec4 aPos;layout(location=1)in vec2 aUV;layout(location=5)in uvec4 aTex;"
                                     "uniform highp sampler2D uAux0;uniform vec4 uDraw[4];out vec2 vUV;out vec4 vColor;out float vDepth;out vec2 vFog;flat out uvec4 vTex;"
@@ -3772,7 +3857,7 @@ void hd_hmds(const VIEW *view, const LIST_NODE *node, GsNativeOT *ordering, cons
         {
             continue;
         }
-        const ANIMATION_RESOURCE *source = master->far_res && !mode && depth >= 1024 ? master->far_res : master->res;
+        const ANIMATION_RESOURCE *source = master->res;
         if (thermal && master != target)
         {
             source = hmd_selection.infrared_model;
@@ -3836,18 +3921,6 @@ void hd_hmds(const VIEW *view, const LIST_NODE *node, GsNativeOT *ordering, cons
             for (uint32 channel = 0; channel < 3; ++channel)
             {
                 back[channel] = back[channel] * (fog_end - depth) / span;
-            }
-        }
-        else if (depth >= 512 && master->far_res)
-        {
-            tint = depth < 1024 ? (uint32)(3 * (1024 - depth)) : 0;
-            sint32 lift = 1536 - tint;
-            if (lift > 0)
-            {
-                for (uint32 channel = 0; channel < 3; ++channel)
-                {
-                    back[channel] = back[channel] + lift < 4096 ? back[channel] + lift : 4095;
-                }
             }
         }
         MATRIXF directions;
@@ -3933,234 +4006,29 @@ static void hd_cache_append(HD_CACHE *cache, const HD_TRIANGLE *triangle)
     cache->triangles[cache->count++] = *triangle;
 }
 
-static uint32 hd_filter_root(uint32 *groups, uint32 face)
-{
-    while (groups[face] != face)
-    {
-        groups[face] = groups[groups[face]];
-        face = groups[face];
-    }
-    return face;
-}
-
-static void hd_filter_regions(HD_TRIANGLE *triangles, uint32 count)
-{
-    uint32 *groups = count ? malloc((size_t)count * sizeof(*groups)) : NULL;
-    uint32 *bounds = count ? malloc((size_t)count * 4 * sizeof(*bounds)) : NULL;
-    if (count && (!groups || !bounds))
-    {
-        abort();
-    }
-    for (uint32 face = 0; face < count; ++face)
-    {
-        uint32 *box = bounds + face * 4;
-        box[0] = box[1] = 255;
-        box[2] = box[3] = 0;
-        for (uint32 corner = 0; corner < 3; ++corner)
-        {
-            uint32 x = triangles[face].uv[corner] & 255, y = triangles[face].uv[corner] >> 8;
-            if (x < box[0])
-            {
-                box[0] = x;
-            }
-            if (y < box[1])
-            {
-                box[1] = y;
-            }
-            if (x > box[2])
-            {
-                box[2] = x;
-            }
-            if (y > box[3])
-            {
-                box[3] = y;
-            }
-        }
-        groups[face] = box[2] - box[0] >= 32 || box[3] - box[1] >= 64 ? 0xFFFFFFFFu : face;
-    }
-    for (uint32 face = 0; face < count; ++face)
-    {
-        if (groups[face] == 0xFFFFFFFFu)
-        {
-            continue;
-        }
-        const HD_TRIANGLE *a = &triangles[face];
-        for (uint32 other = 0; other < face; ++other)
-        {
-            const HD_TRIANGLE *b = &triangles[other];
-            if (groups[other] == 0xFFFFFFFFu || (a->page & ~0x60u) != (b->page & ~0x60u) || a->clut != b->clut)
-            {
-                continue;
-            }
-            const uint32 *first = bounds + face * 4, *second = bounds + other * 4;
-            if (first[0] <= second[2] && second[0] <= first[2] && first[1] <= second[3] && second[1] <= first[3])
-            {
-                uint32 first_root = hd_filter_root(groups, face), second_root = hd_filter_root(groups, other);
-                if (first_root < second_root)
-                {
-                    groups[second_root] = first_root;
-                }
-                else
-                {
-                    groups[first_root] = second_root;
-                }
-            }
-        }
-    }
-    for (uint32 root = 0; root < count; ++root)
-    {
-        if (groups[root] == 0xFFFFFFFFu || hd_filter_root(groups, root) != root)
-        {
-            continue;
-        }
-        uint32 x0 = 255, y0 = 255, x1 = 0, y1 = 0;
-        uint8 needed = 0;
-        for (uint32 face = root; face < count; ++face)
-        {
-            if (groups[face] == 0xFFFFFFFFu || hd_filter_root(groups, face) != root)
-            {
-                continue;
-            }
-            needed |= triangles[face].image_size == 0;
-            for (uint32 corner = 0; corner < 3; ++corner)
-            {
-                uint32 x = triangles[face].uv[corner] & 255, y = triangles[face].uv[corner] >> 8;
-                if (x < x0)
-                {
-                    x0 = x;
-                }
-                if (x > x1)
-                {
-                    x1 = x;
-                }
-                if (y < y0)
-                {
-                    y0 = y;
-                }
-                if (y > y1)
-                {
-                    y1 = y;
-                }
-            }
-        }
-        uint32 width = x1 - x0 + 1, height = y1 - y0 + 1;
-        if (!needed || width < 2 || width > 32 || height < 2 || height > 64)
-        {
-            continue;
-        }
-        uint8 conflict = 0;
-        for (uint32 face = 0; face < count; ++face)
-        {
-            const HD_TRIANGLE *known = &triangles[face];
-            if (!known->image_size || (groups[face] != 0xFFFFFFFFu && hd_filter_root(groups, face) == root) || (known->page & ~0x60u) != (triangles[root].page & ~0x60u) || known->clut != triangles[root].clut)
-            {
-                continue;
-            }
-            uint32 x = known->image_origin & 255, y = known->image_origin >> 8;
-            if (x <= x1 && x + (known->image_size & 255) >= x0 && y <= y1 && y + (known->image_size >> 8) >= y0)
-            {
-                conflict = 1;
-                break;
-            }
-        }
-        if (conflict)
-        {
-            continue;
-        }
-        // clamp each connected UV island to its authored coordinate range
-        for (uint32 face = root; face < count; ++face)
-        {
-            if (!triangles[face].image_size && groups[face] != 0xFFFFFFFFu && hd_filter_root(groups, face) == root)
-            {
-                triangles[face].image_origin = (uint16)(x0 | y0 << 8);
-                triangles[face].image_size = (uint16)((width - 1) | (height - 1) << 8);
-            }
-        }
-    }
-    free(bounds);
-    free(groups);
-}
-
 static void hd_filter_triangles(HD_TRIANGLE *triangles, uint32 count)
 {
-    const HD_TRIANGLE **images = count ? malloc((size_t)count * sizeof(*images)) : NULL;
-    if (count && !images)
+    // publish authored image extents before binding unknown material regions
+    for (uint32 face = 0; face < count; ++face)
     {
-        abort();
-    }
-    for (uint32 pass = 0; pass < 2; ++pass)
-    {
-        uint32 image_count = 0;
-        for (uint32 face = 0; face < count; ++face)
+        HD_TRIANGLE *triangle = &triangles[face];
+        if (triangle->image_size)
         {
-            const HD_TRIANGLE *triangle = &triangles[face];
-            if (!triangle->image_size)
-            {
-                continue;
-            }
-            uint32 image = 0;
-            for (; image < image_count; ++image)
-            {
-                const HD_TRIANGLE *known = images[image];
-                if ((known->page & ~0x60u) == (triangle->page & ~0x60u) && known->clut == triangle->clut && known->image_origin == triangle->image_origin && known->image_size == triangle->image_size)
-                {
-                    break;
-                }
-            }
-            if (image == image_count)
-            {
-                images[image_count++] = triangle;
-            }
-        }
-        for (uint32 face = 0; face < count; ++face)
-        {
-            HD_TRIANGLE *triangle = &triangles[face];
-            if (triangle->image_size)
-            {
-                continue;
-            }
-            const HD_TRIANGLE *match = NULL;
-            for (uint32 image = 0; image < image_count; ++image)
-            {
-                const HD_TRIANGLE *known = images[image];
-                if ((known->page & ~0x60u) != (triangle->page & ~0x60u) || known->clut != triangle->clut)
-                {
-                    continue;
-                }
-                uint32 x = known->image_origin & 255, y = known->image_origin >> 8;
-                uint32 width = (known->image_size & 255) + 1, height = (known->image_size >> 8) + 1;
-                uint32 corner = 0;
-                for (; corner < 3; ++corner)
-                {
-                    uint32 u = triangle->uv[corner] & 255, v = triangle->uv[corner] >> 8;
-                    if (u < x || u >= x + width || v < y || v >= y + height)
-                    {
-                        break;
-                    }
-                }
-                if (corner != 3)
-                {
-                    continue;
-                }
-                if (match)
-                {
-                    match = NULL;
-                    break;
-                }
-                match = known;
-            }
-            if (match)
-            {
-                triangle->image_origin = match->image_origin;
-                triangle->image_size = match->image_size;
-            }
-        }
-        if (!pass)
-        {
-            hd_filter_regions(triangles, count);
+            TEXTURE_REGION region = {triangle->image_origin & 255, triangle->image_origin >> 8, (triangle->image_size & 255) + 1, (triangle->image_size >> 8) + 1};
+            texture_material_region(triangle->page, triangle->clut, region);
         }
     }
-    free(images);
+    for (uint32 face = 0; face < count; ++face)
+    {
+        HD_TRIANGLE *triangle = &triangles[face];
+        if (!triangle->image_size)
+        {
+            uint16 binding = texture_material_bind(triangle->page, triangle->clut, triangle->uv);
+            triangle->image_origin = binding;
+            triangle->image_size = binding ? 1 : 0;
+            triangle->image_partition = binding != 0;
+        }
+    }
 }
 
 static HD_CACHE *hd_geometry(const ANIMATION_RESOURCE *source)
@@ -4214,10 +4082,7 @@ static HD_CACHE *hd_geometry(const ANIMATION_RESOURCE *source)
             hd_cache_append(cache, &triangle);
         }
     }
-    if (source->kind == ANIMATION_RESOURCE_EMD)
-    {
-        hd_filter_triangles(cache->triangles, cache->count);
-    }
+    hd_filter_triangles(cache->triangles, cache->count);
     return cache;
 }
 
@@ -4262,11 +4127,13 @@ void hd_scene_release(void)
         model_snapshots = next;
     }
     hd_world_release();
+    texture_material_reset();
     while (geometry_cache)
     {
         HD_CACHE *next = geometry_cache->next;
         vid_mesh_free(geometry_cache->gpu.mesh);
         vid_index_free(geometry_cache->gpu.indices);
+        vid_index_free(geometry_cache->gpu.ordered);
         free(geometry_cache->triangles);
         free(geometry_cache);
         geometry_cache = next;
@@ -4284,7 +4151,7 @@ void hd_scene_release(void)
 void hd_free(void)
 {
     hd_scene_release();
-    for (uint32 i = 0; i < 7; ++i)
+    for (uint32 i = 0; i < 13; ++i)
     {
         vid_mat_free(model_materials[i]);
         model_materials[i] = NULL;
@@ -4308,12 +4175,23 @@ void hd_free(void)
     model_bases = NULL;
     model_value_count = model_value_capacity = model_texture_rows = model_base_capacity = model_vertices = 0;
     vid_mesh_free(preview_mesh);
-    for (uint32 i = 0; i < 30; ++i)
+    for (uint32 i = 0; i < 36; ++i)
     {
         vid_mat_free(preview_materials[i]);
         preview_materials[i] = NULL;
     }
     vid_tex_free(preview_vram);
+    vid_tex_free(atlas_texture);
+    atlas_texture = NULL;
+    atlas_revision = 0;
+    atlas_height = 0;
+    free(blend_order);
+    blend_order = NULL;
+    blend_capacity = 0;
+    vid_shader_free(effect_shader);
+    vid_shader_free(effect_model_shader);
+    effect_shader = effect_model_shader = NULL;
+    shader_draw_total = 0;
     vid_shader_free(preview_shader);
     vid_shader_free(ui_shader);
     ui_shader = NULL;
@@ -4352,19 +4230,30 @@ static void hd_preview_init(void)
         return;
     }
     preview_shader = vid_shader_create(preview_vertex, preview_fragment);
+    effect_shader = vid_shader_create(preview_vertex, effect_fragment);
+    effect_model_shader = vid_shader_create(model_vertex, effect_fragment);
     ui_shader = vid_shader_create(ui_vertex, ui_fragment);
     model_shader = vid_shader_create(model_vertex, preview_fragment);
     preview_vram = vid_tex_create_fmt(GPU_VRAM_WIDTH, GPU_VRAM_HEIGHT, VID_RGBA5551);
+    atlas_texture = vid_tex_create_fmt(128, 1, VID_RGBA32F);
+    if (!atlas_texture)
+    {
+        abort();
+    }
+    memset(vid_tex_data(atlas_texture), 0, 128 * 4 * sizeof(float));
+    vid_tex_commit(atlas_texture);
+    atlas_revision = 0;
+    atlas_height = 1;
     preview_target = vid_target_create();
     shadow_target = vid_target_create_depth_array(HD_SHADOW_SIZE, HD_SHADOW_CASCADES);
     shadow_layers = HD_SHADOW_CASCADES;
     shadow_shader = vid_shader_create(shadow_vertex, shadow_fragment);
     shadow_material = vid_mat_create();
-    if (!preview_shader || !ui_shader || !model_shader || !preview_vram || !preview_target || !shadow_target || !shadow_shader || !shadow_material)
+    if (!effect_shader || !effect_model_shader || !preview_shader || !ui_shader || !model_shader || !preview_vram || !preview_target || !shadow_target || !shadow_shader || !shadow_material)
     {
         abort();
     }
-    for (uint32 i = 0; i < 30; ++i)
+    for (uint32 i = 0; i < 36; ++i)
     {
         preview_materials[i] = vid_mat_create();
         if (!preview_materials[i])
@@ -4375,6 +4264,7 @@ static void hd_preview_init(void)
         material->texture = preview_vram;
         material->shader = preview_shader;
         material->aux[1] = vid_target_texture(shadow_target);
+        material->aux[2] = atlas_texture;
         material->filter = VID_FILTER_NEAREST;
         uint32 state = i >= 12 ? i - 12 : i;
         material->blend = state < 2 || state == 6 ? VID_BLEND_NONE : state == 2 ? VID_BLEND_ALPHA : state == 4 ? VID_BLEND_SUBTRACT : VID_BLEND_ADD;
@@ -4403,17 +4293,28 @@ static void hd_preview_init(void)
             material->depth_bias_slope = -1.0f;
             material->depth_bias_units = -2.0f;
         }
+        if (i >= 30)
+        {
+            *material = *vid_mat_read(preview_materials[12 + i - 30]);
+            material->shader = effect_shader;
+            material->depth_write = 0;
+            material->depth_compare = VID_DEPTH_LEQUAL;
+            if (i < 32)
+            {
+                material->blend = VID_BLEND_ALPHA;
+            }
+        }
         vid_mat_commit(preview_materials[i]);
     }
-    for (uint32 i = 0; i < 7; ++i)
+    for (uint32 i = 0; i < 13; ++i)
     {
         model_materials[i] = vid_mat_create();
         if (!model_materials[i])
         {
             abort();
         }
-        *vid_mat_data(model_materials[i]) = *vid_mat_read(preview_materials[i]);
-        vid_mat_data(model_materials[i])->shader = model_shader;
+        *vid_mat_data(model_materials[i]) = *vid_mat_read(preview_materials[i < 7 ? i : 30 + i - 7]);
+        vid_mat_data(model_materials[i])->shader = i < 7 ? model_shader : effect_model_shader;
         vid_mat_commit(model_materials[i]);
     }
     VID_MATERIAL_DATA *depth = vid_mat_data(shadow_material);
@@ -4869,7 +4770,7 @@ static void hd_mesh_pack(const HD_CACHE *cache, VID_VERTEX16 *vertices, uint32 g
             vertex->extra[0] = (float)group;
             vertex->extra[1] = (float)triangle->image_origin;
             vertex->extra[2] = (float)triangle->image_size;
-            vertex->extra[3] = triangle->image_size != 0;
+            vertex->extra[3] = triangle->image_size ? (triangle->image_partition ? 3.0f : 1.0f) : 0.0f;
             vertex->rect[0] = (uint16)triangle->source_indices[corner];
             vertex->rect[1] = (uint16)(triangle->source_indices[corner] >> 16);
         }
@@ -5183,6 +5084,10 @@ static void hd_model_draw(const HD_MODEL *model, uint32 base, uint32 face, const
     uint32 first = cache->gpu.index_count;
     hd_mesh_indices(&cache->gpu, face * 3);
     uint32 material = pass == 2 ? 2 + (hd_triangle_page(model, triangle) >> 5 & 3) : pass;
+    if (gmd && hd_triangle_semi(model, triangle))
+    {
+        material += 7;
+    }
     float uniforms[20] = {2 * projection / view->area.w, 2 * projection / view->area.h, 2 * (view->center[0] - view->area.x) / view->area.w - 1, 1 - 2 * (view->center[1] - view->area.y) / view->area.h, (float)base, (float)model->parts, (float)model->style, (float)model->source->kind, (float)pass, (float)model->damage_count, (float)(base + model->parts * 11), model->caster ? 0.0f : 1.0f};
     hd_index_batch(&cache->gpu, first, material, uniforms);
     model_vertices += 3;
@@ -5241,7 +5146,17 @@ static void hd_emd_mesh(const HD_MODEL *model, uint32 base, const HD_PATCH *patc
 
 static void hd_mesh_upload(HD_MESH *mesh)
 {
-    if (mesh->index_count && (mesh->indices_changed || mesh->index_count != mesh->committed_count))
+    if (mesh->ordered)
+    {
+        if (mesh->ordered_count && (mesh->ordered_changed || mesh->ordered_count != mesh->ordered_committed))
+        {
+            vid_index_commit(mesh->ordered, mesh->ordered_count);
+            mesh->ordered_committed = mesh->ordered_count;
+        }
+        mesh->committed_count = mesh->index_count;
+        mesh->ordered_changed = 0;
+    }
+    else if (mesh->index_count && (mesh->indices_changed || mesh->index_count != mesh->committed_count))
     {
         vid_index_commit(mesh->indices, mesh->index_count);
         mesh->committed_count = mesh->index_count;
@@ -5270,7 +5185,7 @@ static void hd_model_upload(void)
             model_texture_rows = capacity;
             vid_mat_data(shadow_material)->aux[0] = model_parameters;
             vid_mat_commit(shadow_material);
-            for (uint32 i = 0; i < 7; ++i)
+            for (uint32 i = 0; i < 13; ++i)
             {
                 vid_mat_data(model_materials[i])->aux[0] = model_parameters;
                 vid_mat_commit(model_materials[i]);
@@ -5400,7 +5315,7 @@ static void hd_emd_patch_draw(const HD_MODEL *model, const HD_PATCH *patch, cons
                 vertex->tex[0] = triangle->page;
                 vertex->tex[1] = triangle->clut;
                 vertex->tex[2] = (uint16)pass;
-                vertex->tex[3] = triangle->image_size ? 2 : 0;
+                vertex->tex[3] = (triangle->image_size ? 2 : 0) | (triangle->image_partition ? 8 : 0);
                 vertex->rect[0] = triangle->image_origin;
                 vertex->rect[1] = triangle->image_size;
             }
@@ -5581,7 +5496,7 @@ static void hd_preview_object(const VIEW *view, const HD_MODEL *model, const MAT
             vertices[vertex].tex[0] = hd_triangle_page(model, triangle);
             vertices[vertex].tex[1] = triangle->clut;
             vertices[vertex].tex[2] = (uint16)mask;
-            vertices[vertex].tex[3] = (triangle->image_size ? 2 : 0) | (!model->caster && !background ? 4 : 0);
+            vertices[vertex].tex[3] = (triangle->image_size ? 2 : 0) | (triangle->image_partition ? 8 : 0) | (!model->caster && !background ? 4 : 0);
             vertices[vertex].rect[0] = triangle->image_origin;
             vertices[vertex].rect[1] = triangle->image_size;
         }
@@ -5713,11 +5628,11 @@ static void hd_effect_draw(const HD_EFFECT *effect, const HD_VIEW *view, const M
         }
         for (uint32 i = 0; i < 6; ++i)
         {
-            line[i].alpha = pass == 2 ? 0.5f : 1.0f;
+            line[i].alpha = pass == 2 && !(effect->page & 0x60) ? 0.5f : 1.0f;
         }
         memcpy(hd_vertex_reserve(), line, 3 * sizeof(*line));
         memcpy(hd_vertex_reserve(), line + 3, 3 * sizeof(*line));
-        hd_batch(first, pass == 2 ? 14 : 12);
+        hd_batch(first, pass == 2 ? 32 + (effect->page >> 5 & 3) : 30);
         hd_effect_vertices += 6;
         return;
     }
@@ -5778,7 +5693,7 @@ static void hd_effect_draw(const HD_EFFECT *effect, const HD_VIEW *view, const M
         vertex->rect[0] = effect->history.image_origin;
         vertex->rect[1] = effect->history.image_size;
     }
-    hd_batch(first, effect->decal ? (pass == 2 ? 26 + blend : pass == 1 ? 25 : 24) : effect->cull ? (pass == 2 ? 2 + blend : pass == 1 ? 1 : 0) : effect->overlay ? (pass == 2 ? 19 + blend : 18) : pass == 2 ? 14 + blend : pass == 1 ? 13 : 12);
+    hd_batch(first, effect->decal ? (pass == 2 ? 26 + blend : pass == 1 ? 25 : 24) : effect->cull ? (pass == 2 ? 2 + blend : pass == 1 ? 1 : 0) : effect->overlay ? (pass == 2 ? 19 + blend : 18) : pass == 2 ? 32 + blend : pass == 1 ? 31 : 30);
     hd_effect_vertices += count;
 }
 
@@ -5816,6 +5731,16 @@ static float hd_ui_scale(const PSX_RECT *source, const VID_RECT *target, const D
     }
     float pixel_aspect = (4.0f / 3.0f) * display->height / display->width;
     return ((float)source->w / source->h) * pixel_aspect * ((float)target->h / target->w);
+}
+
+static void hd_ui_frame(HD_UI *ui, const HD_VIEW *snapshot, uint8 global)
+{
+    if (!global && snapshot->letterbox.ready)
+    {
+        sint16 height = (sint16)display_configuration.height;
+        ui->area.y = ui->primitive.clip[1] >= height ? height : 0;
+        ui->area.h = height;
+    }
 }
 
 static void hd_ui_draw(const HD_UI *ui, uint32 pass, float aspect, float shift)
@@ -5858,6 +5783,7 @@ static void hd_ui_draw(const HD_UI *ui, uint32 pass, float aspect, float shift)
         corners[2] = corners[3] = 1;
         count = 4;
     }
+    uint8 packed = ui->rectangle && !ui->image.w && (primitive->flags & GPU_DRAW_TEXTURE) && primitive->count == 4 && primitive->vertex[0].u >= 0 && primitive->vertex[0].v >= 0 && primitive->vertex[3].u > primitive->vertex[0].u && primitive->vertex[3].v > primitive->vertex[0].v && primitive->vertex[3].u <= 256 && primitive->vertex[3].v <= 256;
     uint32 first = preview_used;
     const uint32 indices[6] = {0, 1, 2, 1, 3, 2};
     uint32 blend = primitive->page >> 5 & 3;
@@ -5883,6 +5809,11 @@ static void hd_ui_draw(const HD_UI *ui, uint32 pass, float aspect, float shift)
             }
             vertex->tex[0] = primitive->page;
             vertex->tex[1] = primitive->clut;
+            if (packed)
+            {
+                vertex->rect[0] = (uint16)(primitive->vertex[0].u | primitive->vertex[0].v << 8);
+                vertex->rect[1] = (uint16)((primitive->vertex[3].u - 1) | (primitive->vertex[3].v - 1) << 8);
+            }
         }
     }
     float uniforms[20] = {0};
@@ -5909,6 +5840,19 @@ static void hd_ui_draw(const HD_UI *ui, uint32 pass, float aspect, float shift)
         uniforms[11] = (float)primitive->vertex[0].v;
         uniforms[18] = (float)(primitive->vertex[3].u - 1);
         uniforms[19] = (float)(primitive->vertex[3].v - 1);
+    }
+    if (packed)
+    {
+        uniforms[8] = (float)(primitive->flags | 32u | 128u);
+        uniforms[10] = uniforms[11] = uniforms[18] = uniforms[19] = 0;
+    }
+    if (ui->image.w > 0 && ui->image.h > 0)
+    {
+        uniforms[8] = (float)(primitive->flags | 64u);
+        uniforms[10] = ui->image.x;
+        uniforms[11] = ui->image.y;
+        uniforms[18] = ui->image.x + ui->image.w - 1;
+        uniforms[19] = ui->image.y + ui->image.h - 1;
     }
     hd_ui_batch(first, pass == 4 ? 23 : pass == 3 ? 8 : pass == 2 ? 8 + blend : 7, uniforms);
     hd_ui_vertices += preview_used - first;
@@ -5950,39 +5894,26 @@ static void hd_movie_draw(const VID_RECT *area)
     }
     float aspect = hd_ui_scale(&movie_snapshot.canvas, area, &display_configuration);
     float shift = hd_scanout_aspect(&aspect, movie_snapshot.canvas.w);
-    for (sint32 y = image->y; y < image->y + image->h;)
+    if (image->x < 0 || image->y < 0 || image->x + image->w > GPU_VRAM_WIDTH || image->y + image->h > GPU_VRAM_HEIGHT)
     {
-        sint32 height = 256 - (y & 255);
-        if (height > image->y + image->h - y)
-        {
-            height = image->y + image->h - y;
-        }
-        for (sint32 x = image->x; x < image->x + image->w;)
-        {
-            sint32 width = 256 - (x & 63);
-            if (width > image->x + image->w - x)
-            {
-                width = image->x + image->w - x;
-            }
-            HD_UI ui = {.area = movie_snapshot.canvas};
-            GpuDrawPrimitive *primitive = &ui.primitive;
-            primitive->count = 4;
-            primitive->flags = GPU_DRAW_TEXTURE | GPU_DRAW_RAW;
-            primitive->page = (uint16)(256 | (x >> 6 & 15) | (y >> 4 & 16));
-            primitive->clip[0] = ui.area.x;
-            primitive->clip[1] = ui.area.y;
-            primitive->clip[2] = ui.area.x + ui.area.w;
-            primitive->clip[3] = ui.area.y + ui.area.h;
-            for (uint32 i = 0; i < 4; ++i)
-            {
-                sint32 dx = i & 1 ? width : 0, dy = i & 2 ? height : 0;
-                primitive->vertex[i] = (GpuDrawVertex){x + dx, y + dy, (x & 63) + dx, (y & 255) + dy, 0x808080};
-            }
-            hd_ui_draw(&ui, 0, aspect, shift);
-            x += width;
-        }
-        y += height;
+        abort();
     }
+    // sample the complete image so filtering crosses device page boundaries
+    HD_UI ui = {.area = movie_snapshot.canvas, .image = *image};
+    GpuDrawPrimitive *primitive = &ui.primitive;
+    primitive->count = 4;
+    primitive->flags = GPU_DRAW_TEXTURE | GPU_DRAW_RAW;
+    primitive->page = 256;
+    primitive->clip[0] = ui.area.x;
+    primitive->clip[1] = ui.area.y;
+    primitive->clip[2] = ui.area.x + ui.area.w;
+    primitive->clip[3] = ui.area.y + ui.area.h;
+    for (uint32 i = 0; i < 4; ++i)
+    {
+        sint32 x = image->x + (i & 1 ? image->w : 0), y = image->y + (i & 2 ? image->h : 0);
+        primitive->vertex[i] = (GpuDrawVertex){x, y, x, y, 0x808080};
+    }
+    hd_ui_draw(&ui, 0, aspect, shift);
 }
 
 #if defined(_DEBUG)
@@ -6672,7 +6603,7 @@ static void hd_emd_probe(void)
                     VID_MATERIAL *material = gpu_materials[range->material];
                     vid_uniforms(range->uniforms, 3);
                     vid_pass(material);
-                    if (!vid_submit(range->geometry->mesh, range->geometry->indices, range->first, range->count))
+                    if (!vid_submit(range->geometry->mesh, range->geometry->ordered ? range->geometry->ordered : range->geometry->indices, range->first, range->count))
                     {
                         abort();
                     }
@@ -6703,6 +6634,7 @@ static void hd_emd_probe(void)
         }
     }
     vid_index_free(cache.gpu.indices);
+    vid_index_free(cache.gpu.ordered);
     for (uint32 i = 0; i < 7; ++i)
     {
         vid_mat_free(gpu_materials[i]);
@@ -6889,6 +6821,7 @@ static void hd_model_probe(void)
         }
         vid_mesh_free(cache.gpu.mesh);
         vid_index_free(cache.gpu.indices);
+        vid_index_free(cache.gpu.ordered);
     }
     for (uint32 path = 0; path < 2; ++path)
     {
@@ -6914,16 +6847,110 @@ static uint8 hd_view_ready(const VIEW *view, const HD_MODELS *models)
     return (world || (models && models->ui_count) || (snapshot->flags & 1)) && snapshot->ready && snapshot->active && snapshot->area.w > 0 && snapshot->area.h > 0;
 }
 
+static uint8 hd_blended(const HD_MODELS *models, const HD_ORDER *order)
+{
+    if (order->screen == 2)
+    {
+        const HD_EFFECT *effect = &models->effects[order->face];
+        return !effect->overlay && !effect->cull && !effect->decal;
+    }
+    if (order->screen || order->patch)
+    {
+        return 0;
+    }
+    const HD_MODEL *model = &models->models[order->model];
+    return model->source->kind == ANIMATION_RESOURCE_GMD && hd_triangle_semi(model, &model->geometry->triangles[hd_cache_face(model->geometry, order->face)]);
+}
+
+static sint32 hd_blend_compare(const void *left, const void *right)
+{
+    const HD_BLEND_ORDER *a = left, *b = right;
+    if (a->depth != b->depth)
+    {
+        return a->depth > b->depth ? -1 : 1;
+    }
+    return a->serial < b->serial ? -1 : a->serial > b->serial;
+}
+
+static uint32 hd_blend_order(const HD_MODELS *models, const MATRIXF *camera, float phase)
+{
+    if (models->ordered_count > blend_capacity)
+    {
+        if ((uint64)models->ordered_count * sizeof(*blend_order) > (size_t)-1)
+        {
+            abort();
+        }
+        HD_BLEND_ORDER *data = realloc(blend_order, (size_t)models->ordered_count * sizeof(*data));
+        if (!data)
+        {
+            abort();
+        }
+        blend_order = data;
+        blend_capacity = models->ordered_count;
+    }
+    uint32 count = 0;
+    for (uint32 i = 0; i < models->ordered_count; ++i)
+    {
+        const HD_ORDER *order = &models->ordered[i];
+        if (!hd_blended(models, order))
+        {
+            continue;
+        }
+        float depth = 0;
+        if (order->screen == 2)
+        {
+            const HD_EFFECT_HISTORY *history = &models->effects[order->face].history;
+            float alpha = history->epoch == snapshot_epoch ? phase : 1;
+            uint32 points = history->kind == 1 || history->kind == 2 ? 1 : history->kind == 3 ? 2 : history->kind == 4 ? 4 : 3;
+            for (uint32 vertex = 0; vertex < points; ++vertex)
+            {
+                const VECTORF *a = &history->previous[vertex], *b = &history->current[vertex];
+                VECTORF world = {hd_mix(a->vx, b->vx, alpha), hd_mix(a->vy, b->vy, alpha), hd_mix(a->vz, b->vz, alpha)}, point;
+                RotTransf(camera, &world, &point);
+                depth += point.vz / points;
+            }
+        }
+        else
+        {
+            const HD_MODEL *model = &models->models[order->model];
+            const HD_TRIANGLE *triangle = &model->geometry->triangles[hd_cache_face(model->geometry, order->face)];
+            for (uint32 vertex = 0; vertex < 3; ++vertex)
+            {
+                const HD_HISTORY *history = &model->poses[triangle->part[vertex]];
+                MATRIXF matrix;
+                hd_history_matrix(history, history->epoch == snapshot_epoch ? phase : 1, &matrix);
+                const SVECTOR *position = &triangle->positions[vertex];
+                VECTORF local = {position->vx, position->vy, position->vz}, world, point;
+                RotTransf(&matrix, &local, &world);
+                RotTransf(camera, &world, &point);
+                depth += point.vz / 3;
+            }
+        }
+        blend_order[count++] = (HD_BLEND_ORDER){order, depth, i};
+    }
+    if (count > 1)
+    {
+        qsortPSX(blend_order, count, sizeof(*blend_order), hd_blend_compare);
+    }
+    return count;
+}
+
 static void hd_draw_records(const VIEW *view, const HD_MODELS *models, const HD_VIEW *snapshot, const MATRIXF *camera, float projection, float phase, const VID_RECT *area, uint8 global)
 {
     uint32 batch_begin = preview_batch_count;
     uint32 first;
-    uint32 world_count = view->frame && view->frame->render.ready ? models->count : 0;
+    uint8 world_ready = view->frame && view->frame->render.ready;
+    uint32 world_count = world_ready ? models->count : 0;
     hd_model_prepare(models, world_count, camera, phase);
     uint32 world_base = hd_world_parameters(models, world_count);
+    uint32 blended_count = world_ready ? hd_blend_order(models, camera, phase) : 0;
     for (uint32 ordered = 0; ordered < models->ordered_count; ++ordered)
     {
         const HD_ORDER *order = &models->ordered[ordered];
+        if (world_ready && hd_blended(models, order))
+        {
+            continue;
+        }
         if (order->screen == 5)
         {
             hd_infrared_draw(&models->infrared[order->face], phase);
@@ -6949,7 +6976,9 @@ static void hd_draw_records(const VIEW *view, const HD_MODELS *models, const HD_
         }
         if (order->screen == 1)
         {
-            const HD_UI *primitive = &models->ui[order->face];
+            HD_UI full = models->ui[order->face];
+            hd_ui_frame(&full, snapshot, global);
+            const HD_UI *primitive = &full;
             float aspect = global ? 1.0f : hd_ui_scale(&primitive->area, area, &display_configuration);
             float shift = global ? 0 : hd_scanout_aspect(&aspect, primitive->area.w);
             hd_ui(primitive, aspect, shift);
@@ -7029,6 +7058,26 @@ static void hd_draw_records(const VIEW *view, const HD_MODELS *models, const HD_
         if (preview_used != first)
         {
             ++hd_preview_semi_faces;
+        }
+    }
+    for (uint32 i = 0; i < blended_count; ++i)
+    {
+        const HD_ORDER *order = blend_order[i].order;
+        if (order->screen == 2)
+        {
+            const HD_EFFECT *effect = &models->effects[order->face];
+            if (effect->semi && effect->textured)
+            {
+                hd_effect_draw(effect, snapshot, camera, projection, phase, 1);
+            }
+            hd_effect_draw(effect, snapshot, camera, projection, phase, effect->semi ? 2 : 0);
+        }
+        else
+        {
+            const HD_MODEL *model = &models->models[order->model];
+            uint32 face = hd_cache_face(model->geometry, order->face);
+            hd_model_draw(model, model_bases[order->model], face, snapshot, projection, 1);
+            hd_model_draw(model, model_bases[order->model], face, snapshot, projection, 2);
         }
     }
     float aspect = hd_ui_scale(&snapshot->area, area, &display_configuration);
@@ -7168,12 +7217,12 @@ static void hd_shadow_capture(uint32 count)
             abort();
         }
         shadow_layers = layers;
-        for (uint32 i = 0; i < 30; ++i)
+        for (uint32 i = 0; i < 36; ++i)
         {
             vid_mat_data(preview_materials[i])->aux[1] = vid_target_texture(shadow_target);
             vid_mat_commit(preview_materials[i]);
         }
-        for (uint32 i = 0; i < 7; ++i)
+        for (uint32 i = 0; i < 13; ++i)
         {
             vid_mat_data(model_materials[i])->aux[1] = vid_target_texture(shadow_target);
             vid_mat_commit(model_materials[i]);
@@ -7237,9 +7286,76 @@ static void hd_background(HD_DRAW *draw, const HD_VIEW *snapshot, uint8 first, s
     }
 }
 
-static void hd_draw_view(const VIEW *view, HD_MODELS *models, float phase, sint32 width, sint32 height, uint8 first, HD_DRAW *draw)
+static float hd_letterbox_present(const HD_VIEW *snapshot, HD_LETTERBOX *progress, float phase, uint32 edge)
 {
-    const HD_VIEW *snapshot = &view->render;
+    const HD_LETTERBOX *box = &snapshot->letterbox;
+    float value = hd_letterbox_sample(box, snapshot->letterbox_tick, phase, edge);
+    float delta = box->current[edge] - box->previous[edge];
+    if (box->span && progress->presented_ready)
+    {
+        if (delta > 0.0f)
+        {
+            value = fmaxf(value, progress->presented[edge]);
+        }
+        else if (delta < 0.0f)
+        {
+            value = fminf(value, progress->presented[edge]);
+        }
+        value = fminf(fmaxf(box->previous[edge], box->current[edge]), fmaxf(fminf(box->previous[edge], box->current[edge]), value));
+    }
+    progress->presented[edge] = value;
+    return value;
+}
+
+static void hd_letterbox_draw(const HD_VIEW *snapshot, HD_LETTERBOX *progress, float phase)
+{
+    float height = (float)display_configuration.height;
+    float top = fminf(height, fmaxf(0.0f, hd_letterbox_present(snapshot, progress, phase, 0)));
+    float bottom = fminf(height, fmaxf(top, hd_letterbox_present(snapshot, progress, phase, 1)));
+    progress->presented_ready = 1;
+    const float edges[4] = {0, top, bottom, height};
+    uint32 first = preview_used;
+    const uint32 corners[6] = {0, 1, 2, 1, 3, 2};
+    for (uint32 bar = 0; bar < 2; ++bar)
+    {
+        float lo = edges[bar * 2], hi = edges[bar * 2 + 1];
+        if (hi <= lo)
+        {
+            continue;
+        }
+        for (uint32 triangle = 0; triangle < 2; ++triangle)
+        {
+            VID_VERTEX2D *vertices = hd_vertex_reserve();
+            for (uint32 vertex = 0; vertex < 3; ++vertex)
+            {
+                uint32 corner = corners[triangle * 3 + vertex];
+                vertices[vertex] = (VID_VERTEX2D){0};
+                vertices[vertex].pos[0] = corner & 1 ? 1.0f : -1.0f;
+                vertices[vertex].pos[1] = 1.0f - 2.0f * (corner & 2 ? hi : lo) / height;
+                vertices[vertex].pos[3] = 1.0f;
+                vertices[vertex].alpha = 1.0f;
+            }
+        }
+    }
+    if (first != preview_used)
+    {
+        float uniforms[20] = {0};
+        uniforms[2] = uniforms[14] = (float)display_configuration.width;
+        uniforms[3] = uniforms[15] = height;
+        uniforms[16] = 1.0f;
+        hd_ui_batch(first, 7, uniforms);
+    }
+}
+
+static void hd_draw_view(VIEW *view, HD_MODELS *models, float phase, sint32 width, sint32 height, uint8 first, HD_DRAW *draw)
+{
+    HD_VIEW full = view->render;
+    if (full.letterbox.ready)
+    {
+        full.area.y = 0;
+        full.area.h = (sint16)display_configuration.height;
+    }
+    const HD_VIEW *snapshot = &full;
     *draw = (HD_DRAW){0};
     draw->first = preview_batch_count;
     preview_batch_start = preview_batch_count;
@@ -7265,6 +7381,10 @@ static void hd_draw_view(const VIEW *view, HD_MODELS *models, float phase, sint3
             hd_shadow_view(draw, models, &camera, projection, snapshot);
         }
     }
+    if (snapshot->letterbox.ready)
+    {
+        hd_letterbox_draw(snapshot, &view->letterbox, phase);
+    }
     draw->count = preview_batch_count - draw->first;
 }
 
@@ -7272,7 +7392,7 @@ static uint32 hd_batch_phase(const HD_BATCH *batch)
 {
     if (batch->screen)
     {
-        return 2;
+        return 3;
     }
     if (batch->material == 6)
     {
@@ -7280,6 +7400,147 @@ static uint32 hd_batch_phase(const HD_BATCH *batch)
     }
     const VID_MATERIAL_DATA *material = vid_mat_read(batch->geometry ? model_materials[batch->material] : preview_materials[batch->material]);
     return material->blend == VID_BLEND_NONE && material->depth_write ? 1 : 2;
+}
+
+uint32 hd_batches_before, hd_batches_after;
+
+static void hd_compact_mesh(HD_MESH *mesh, uint32 views_count)
+{
+    mesh->ordered_count = 0;
+    if (!mesh->index_count)
+    {
+        return;
+    }
+    if (mesh->ordered_capacity < mesh->index_count)
+    {
+        vid_index_free(mesh->ordered);
+        mesh->ordered = vid_index_create(mesh->index_capacity);
+        mesh->ordered_capacity = mesh->index_capacity;
+        mesh->ordered_changed = 1;
+        mesh->ordered_committed = 0;
+        if (!mesh->ordered)
+        {
+            abort();
+        }
+    }
+    const uint32 *source = vid_index_data(mesh->indices);
+    uint32 *target = vid_index_data(mesh->ordered);
+    for (uint32 view = 0; view < views_count; ++view)
+    {
+        const HD_DRAW *draw = &preview_draws[view];
+        uint32 end = draw->first + draw->count;
+        for (uint32 i = draw->first; i < end; ++i)
+        {
+            HD_BATCH *batch = &preview_batches[i];
+            if (!batch->count || batch->geometry != mesh || batch->merge)
+            {
+                continue;
+            }
+            uint32 first = mesh->ordered_count, total = 0;
+            for (uint32 j = i; j < end; ++j)
+            {
+                HD_BATCH *part = &preview_batches[j];
+                if (j != i && part->merge != i + 1)
+                {
+                    continue;
+                }
+                if (part->first > mesh->index_count || part->count > mesh->index_count - part->first || part->count > mesh->index_count - mesh->ordered_count)
+                {
+                    abort();
+                }
+                uint32 bytes = part->count * sizeof(uint32);
+                if (mesh->ordered_count + part->count > mesh->ordered_committed || memcmp(target + mesh->ordered_count, source + part->first, bytes))
+                {
+                    mesh->ordered_changed = 1;
+                }
+                memcpy(target + mesh->ordered_count, source + part->first, bytes);
+                mesh->ordered_count += part->count;
+                total += part->count;
+                if (j != i)
+                {
+                    part->count = 0;
+                }
+            }
+            batch->first = first;
+            batch->count = total;
+        }
+    }
+}
+
+static void hd_compact(uint32 count)
+{
+    hd_batches_before = hd_batches_after = 0;
+    for (uint32 view = 0; view < count; ++view)
+    {
+        const HD_DRAW *draw = &preview_draws[view];
+        HD_BATCH *last = NULL;
+        for (uint32 i = draw->first; i < draw->first + draw->count; ++i)
+        {
+            HD_BATCH *batch = &preview_batches[i];
+            batch->merge = 0;
+            hd_batches_before += batch->count != 0;
+            if (!batch->count || hd_batch_phase(batch) != 1)
+            {
+                continue;
+            }
+            // only join neighbors in the opaque phase; preserve depth ties and alpha order
+            if (last && batch->geometry && last->geometry == batch->geometry && last->material == batch->material && !memcmp(last->uniforms, batch->uniforms, sizeof(batch->uniforms)))
+            {
+                batch->merge = (uint32)(last - preview_batches) + 1;
+            }
+            else
+            {
+                last = batch;
+            }
+        }
+    }
+    hd_compact_mesh(&world_mesh, count);
+    for (HD_CACHE *cache = geometry_cache; cache; cache = cache->next)
+    {
+        hd_compact_mesh(&cache->gpu, count);
+    }
+    for (uint32 i = 0; i < preview_batch_count; ++i)
+    {
+        hd_batches_after += preview_batches[i].count != 0;
+    }
+}
+
+static void hd_atlas_sync(void)
+{
+    uint32 cells;
+    uint64 revision;
+    const float *data = texture_material_data(&cells, &revision);
+    if (revision == atlas_revision)
+    {
+        return;
+    }
+    uint32 height = (cells + 127) / 128;
+    if (height != atlas_height)
+    {
+        VID_TEXTURE *previous = atlas_texture;
+        atlas_texture = vid_tex_create_fmt(128, height, VID_RGBA32F);
+        if (!atlas_texture)
+        {
+            abort();
+        }
+        for (uint32 idx = 0; idx < 36; ++idx)
+        {
+            vid_mat_data(preview_materials[idx])->aux[2] = atlas_texture;
+            vid_mat_commit(preview_materials[idx]);
+        }
+        for (uint32 idx = 0; idx < 13; ++idx)
+        {
+            vid_mat_data(model_materials[idx])->aux[2] = atlas_texture;
+            vid_mat_commit(model_materials[idx]);
+        }
+        vid_tex_free(previous);
+        atlas_height = height;
+    }
+    float *output = (float *)vid_tex_data(atlas_texture);
+    memset(output, 0, (size_t)128 * height * 4 * sizeof(*output));
+    memcpy(output, data, (size_t)cells * 4 * sizeof(*output));
+    vid_tex_commit(atlas_texture);
+    atlas_revision = revision;
 }
 
 void hd_preview(float phase)
@@ -7380,7 +7641,9 @@ void hd_preview(float phase)
     {
         return;
     }
+    hd_atlas_sync();
     hd_vram_upload();
+    hd_compact(count);
     hd_model_upload();
     hd_shadow_capture(count);
     if (preview_used)
@@ -7414,12 +7677,12 @@ void hd_preview(float phase)
             abort();
         }
         // retain ordering within background, opaque and blended passes
-        for (uint32 pass = 0; pass < 3; ++pass)
+        for (uint32 pass = 0; pass < 4; ++pass)
         {
             for (uint32 batch = draw->first; batch < draw->first + draw->count; ++batch)
             {
                 const HD_BATCH *range = &preview_batches[batch];
-                if (hd_batch_phase(range) != pass)
+                if (!range->count || hd_batch_phase(range) != pass)
                 {
                     continue;
                 }
@@ -7430,7 +7693,7 @@ void hd_preview(float phase)
                     memcpy(uniforms, range->uniforms, 12 * sizeof(float));
                     vid_uniforms(uniforms, 12);
                     vid_pass(model_materials[range->material]);
-                    if (!vid_submit(range->geometry->mesh, range->geometry->indices, range->first, range->count))
+                    if (!vid_submit(range->geometry->mesh, range->geometry->ordered ? range->geometry->ordered : range->geometry->indices, range->first, range->count))
                     {
                         abort();
                     }
@@ -7461,7 +7724,9 @@ void hd_preview(float phase)
     {
         abort();
     }
-    hd_preview_shader_draws = vid_shader_draw_count(preview_shader) + vid_shader_draw_count(model_shader);
+    uint64 total = vid_shader_draw_count(preview_shader) + vid_shader_draw_count(model_shader) + vid_shader_draw_count(effect_shader) + vid_shader_draw_count(effect_model_shader) + vid_shader_draw_count(ui_shader);
+    hd_preview_shader_draws = total - shader_draw_total;
+    shader_draw_total = total;
 #if defined(_DEBUG)
     if (preview_probe)
     {
