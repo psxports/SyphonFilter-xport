@@ -1215,7 +1215,7 @@ void WeaponTaser(GAME_OBJECT *actor, uint8 enabled)
     VEC3 dir, t;
     VEC4 rot;
     uint32 range, planar_range, ticks, next_ticks;
-    VEC3 camera_pos;
+    VEC4 camera_pos = {0};
     CAMERA *camera;
     uint64 elapsed_bits;
     sint32 id, candidate_id, part, health, sound_id;
@@ -1409,7 +1409,7 @@ void WeaponTaser(GAME_OBJECT *actor, uint8 enabled)
         if (!(uint8)GameCameraCheckAction(10) && !(uint8)GameCameraCheckAction(5))
         {
             if ((sint32)range < 321 && randPSX() & 1 || (sint32)range < 481 && closeup)
-                camera_set_fixed_xyz(1, actor, &camera_pos, &camera_actor_position_event, 1);
+                GameCameraSetModeInteraction(1, actor, &camera_pos, &camera_actor_position_event, 1);
             else
             {
                 GameCameraSetModeTarget(1, target, actor, 1);
